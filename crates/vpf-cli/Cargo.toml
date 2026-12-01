@@ -1,0 +1,24 @@
+[package]
+name = "vpf-cli"
+description = "The `vpf` command: check plans in the Verifiable Plan Format and show them in words."
+keywords = ["vpf", "plan", "cli"]
+categories = ["command-line-utilities"]
+readme = "../../README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "vpf"
+path = "src/main.rs"
+
+[dependencies]
+vpf.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true
