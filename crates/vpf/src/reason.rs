@@ -9,6 +9,7 @@ pub enum Reason {
     PlanWish,
     PlanSteps,
     StartDays,
+    StartDates,
     StartTime,
     StartMinutes,
     StartPaths,
@@ -48,11 +49,12 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, in the order of the specification's table.
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::FileInvalid,
         Self::PlanWish,
         Self::PlanSteps,
         Self::StartDays,
+        Self::StartDates,
         Self::StartTime,
         Self::StartMinutes,
         Self::StartPaths,
@@ -97,6 +99,7 @@ impl Reason {
             Self::PlanWish => "plan.wish",
             Self::PlanSteps => "plan.steps",
             Self::StartDays => "start.days",
+            Self::StartDates => "start.dates",
             Self::StartTime => "start.time",
             Self::StartMinutes => "start.minutes",
             Self::StartPaths => "start.paths",
@@ -141,7 +144,8 @@ impl Reason {
             Self::FileInvalid => "The file is not a plan in VPF 1.1.",
             Self::PlanWish => "The plan does not say what the person wishes.",
             Self::PlanSteps => "The plan has no step, or more than 200.",
-            Self::StartDays => "A schedule has no day.",
+            Self::StartDays => "A schedule names no day of the week and no day of the month.",
+            Self::StartDates => "A day of the month is not 1 to 31, or is named twice.",
             Self::StartTime => "A schedule's time is not HH:MM from 00:00 to 23:59.",
             Self::StartMinutes => "A run every so many minutes is set to 0.",
             Self::StartPaths => "A start on files names no path.",

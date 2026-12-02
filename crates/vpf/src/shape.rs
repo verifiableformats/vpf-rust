@@ -124,17 +124,27 @@ impl Shape<'_> {
 
     fn start(&mut self, start: &Value) {
         let kind = start.get("on").and_then(Value::as_str);
-        let fields: &[(&str, Test)] = match kind {
+        // Each field, its test and whether a start of that kind needs it.
+        let fields: &[(&str, Test, bool)] = match kind {
             Some("asked" | "request") => &[],
             Some("schedule") => &[
-                ("days", |v| {
-                    v.as_array()
-                        .is_some_and(|d| d.iter().all(|d| one_of(d, &DAYS)))
-                }),
-                ("time", is_text),
+                (
+                    "days",
+                    |v| {
+                        v.as_array()
+                            .is_some_and(|d| d.iter().all(|d| one_of(d, &DAYS)))
+                    },
+                    false,
+                ),
+                (
+                    "dates",
+                    |v| v.as_array().is_some_and(|d| d.iter().all(Value::is_i64)),
+                    false,
+                ),
+                ("time", is_text, true),
             ],
-            Some("every") => &[("minutes", is_count)],
-            Some("files") => &[("paths", is_texts)],
+            Some("every") => &[("minutes", is_count, true)],
+            Some("files") => &[("paths", is_texts, true)],
             _ => {
                 self.wrong
                     .push("start.on is not a kind of start".to_owned());
@@ -145,10 +155,14 @@ impl Shape<'_> {
             return;
         };
         let mut allowed = vec!["on"];
-        allowed.extend(fields.iter().map(|(key, _)| *key));
+        allowed.extend(fields.iter().map(|(key, _, _)| *key));
         self.only(start, &allowed, "start.");
-        for (key, test) in fields {
-            self.need(start, key, *test, "start.");
+        for (key, test, needed) in fields {
+            if *needed {
+                self.need(start, key, *test, "start.");
+            } else {
+                self.may(start, key, *test, "start.");
+            }
         }
     }
 

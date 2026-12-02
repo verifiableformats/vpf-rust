@@ -313,9 +313,13 @@ fn own(plan: &Plan, found: &mut Found) {
         found.plan(Reason::PlanSteps);
     }
     match plan.start() {
-        Start::Schedule { days, time } => {
-            if days.is_empty() {
+        Start::Schedule { days, dates, time } => {
+            if days.is_empty() && dates.is_empty() {
                 found.plan(Reason::StartDays);
+            }
+            let named: BTreeSet<i64> = dates.iter().copied().collect();
+            if dates.iter().any(|date| !(1..=31).contains(date)) || named.len() != dates.len() {
+                found.plan(Reason::StartDates);
             }
             if !valid_time(&time) {
                 found.plan(Reason::StartTime);
@@ -556,18 +560,33 @@ pub(crate) fn names(text: &str) -> Vec<&str> {
     out
 }
 
+/// The ids of who does a step or a proof, each as a text that may hold references.
+fn ids_of(ids: Option<&Ids>) -> impl Iterator<Item = Option<&str>> {
+    ids.map(Ids::list)
+        .unwrap_or_default()
+        .iter()
+        .map(|id| Some(id.as_str()))
+}
+
 fn references(plan: &Plan, found: &mut Found) {
     let ids: Vec<&str> = plan.steps.iter().map(|step| step.id.as_str()).collect();
     let waited = waited_for(&plan.steps);
     for (n, step) in plan.steps.iter().enumerate() {
-        let work = [Some(step.what.as_str()), step.run.as_deref()];
+        let mut work = vec![
+            Some(step.what.as_str()),
+            step.run.as_deref(),
+            step.agent.as_deref(),
+        ];
+        work.extend(ids_of(step.person.as_ref()));
         let mut proofs = Vec::new();
         for proof in step.proofs() {
             proofs.extend([
                 proof.run.as_deref(),
                 proof.check.as_deref(),
                 proof.ask.as_deref(),
+                proof.agent.as_deref(),
             ]);
+            proofs.extend(ids_of(proof.person.as_ref()));
             proofs.extend(proof.needs().iter().map(|need| Some(need.path())));
         }
         // A proof comes after the work it proves, so it may also name its own step's answer.

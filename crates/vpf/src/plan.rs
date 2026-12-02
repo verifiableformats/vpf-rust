@@ -60,7 +60,11 @@ pub enum Start {
     /// On these days at this time of day.
     Schedule {
         /// The days of the week.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         days: Vec<Day>,
+        /// The days of the month, 1 to 31; past the end of a month, its last day.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        dates: Vec<i64>,
         /// The time of day, `HH:MM`.
         time: String,
     },
