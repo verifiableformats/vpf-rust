@@ -35,12 +35,12 @@ fn check_tells_every_problem_and_fails() {
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
     assert!(
-        text.starts_with("conformance/plans/several-problems.vpf.json: 6 problems\n"),
+        text.starts_with("conformance/plans/several-problems.vpf.json: 5 problems\n"),
         "{text}"
     );
     assert!(
         text.contains(
-            "  step.id: Count: An id is not 1 to 24 small letters, digits or -, or is asked.\n"
+            "  step.id: Count: An id is not 1 to 24 small letters, digits or -, or is asked or item.\n"
         ),
         "{text}"
     );

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::plan::{By, Need, Plan, Prover, Start, Step};
+use crate::plan::{By, Ids, Need, Plan, Prover, Start, Step};
 use crate::reason::Reason;
 use crate::shape::shape;
 
@@ -144,6 +144,153 @@ fn valid_id(id: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         && id != "asked"
+        && id != "item"
+}
+
+/// Digits, then the unit, at the start of a text: the digits and what follows the unit.
+fn number_then(text: &str, unit: u8) -> Option<(&str, &str)> {
+    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
+    (digits > 0 && text.as_bytes().get(digits) == Some(&unit))
+        .then(|| (&text[..digits], &text[digits + 1..]))
+}
+
+/// Whether a text is a duration above zero: `P` and weeks, or days and a time of hours, minutes
+/// and seconds, in whole numbers.
+fn is_duration(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix('P') else {
+        return false;
+    };
+    let mut numbers = Vec::new();
+    if let Some((weeks, "")) = number_then(rest, b'W') {
+        numbers.push(weeks);
+    } else {
+        let mut rest = rest;
+        if let Some((days, after)) = number_then(rest, b'D') {
+            numbers.push(days);
+            rest = after;
+        }
+        if let Some(time) = rest.strip_prefix('T') {
+            if time.is_empty() {
+                return false;
+            }
+            rest = time;
+            for unit in *b"HMS" {
+                if let Some((number, after)) = number_then(rest, unit) {
+                    numbers.push(number);
+                    rest = after;
+                }
+            }
+        }
+        if !rest.is_empty() {
+            return false;
+        }
+    }
+    numbers
+        .iter()
+        .any(|number| number.bytes().any(|digit| digit != b'0'))
+}
+
+/// Whether a text is a date and time with its offset, such as `2027-01-15T18:00:00-03:00`.
+fn is_date_time(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let digits = |from: usize, count: usize| -> Option<u32> {
+        let part = bytes.get(from..from + count)?;
+        part.iter().all(u8::is_ascii_digit).then(|| {
+            part.iter()
+                .fold(0, |sum, digit| sum * 10 + u32::from(digit - b'0'))
+        })
+    };
+    let at = |place: usize, byte: u8| bytes.get(place) == Some(&byte);
+    let (Some(year), Some(month), Some(day), Some(hour), Some(minute)) = (
+        digits(0, 4),
+        digits(5, 2),
+        digits(8, 2),
+        digits(11, 2),
+        digits(14, 2),
+    ) else {
+        return false;
+    };
+    if !(at(4, b'-') && at(7, b'-') && at(10, b'T') && at(13, b':')) {
+        return false;
+    }
+    let mut place = 16;
+    let mut second = 0;
+    if at(place, b':') {
+        let Some(seconds) = digits(place + 1, 2) else {
+            return false;
+        };
+        second = seconds;
+        place += 3;
+        if at(place, b'.') {
+            let fraction = bytes[place + 1..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+            if fraction == 0 {
+                return false;
+            }
+            place += 1 + fraction;
+        }
+    }
+    let offset = match bytes.get(place) {
+        Some(b'Z') if place + 1 == bytes.len() => Some((0, 0)),
+        Some(b'+' | b'-') if place + 6 == bytes.len() && at(place + 3, b':') => {
+            digits(place + 1, 2).zip(digits(place + 4, 2))
+        }
+        _ => None,
+    };
+    let Some((offset_hour, offset_minute)) = offset else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    (1..=12).contains(&month)
+        && (1..=days).contains(&day)
+        && hour <= 23
+        && minute <= 59
+        && second <= 59
+        && offset_hour <= 23
+        && offset_minute <= 59
+}
+
+/// Whether a text is a deadline: a date and time with its offset, or a duration above zero.
+pub(crate) fn is_deadline(text: &str) -> bool {
+    is_duration(text) || is_date_time(text)
+}
+
+/// For each step, the places of the steps it waits for: those its `after` names, or the step
+/// written before it, and every step those wait for in turn. A name that is not an earlier step
+/// is left out.
+pub(crate) fn waited_for(steps: &[Step]) -> Vec<BTreeSet<usize>> {
+    let mut waited: Vec<BTreeSet<usize>> = Vec::with_capacity(steps.len());
+    for (n, step) in steps.iter().enumerate() {
+        let direct: Vec<usize> = match &step.after {
+            Some(after) => after
+                .iter()
+                .filter_map(|name| steps[..n].iter().position(|earlier| &earlier.id == name))
+                .collect(),
+            None => n.checked_sub(1).into_iter().collect(),
+        };
+        let mut all = BTreeSet::new();
+        for at in direct {
+            all.insert(at);
+            all.extend(waited[at].iter().copied());
+        }
+        waited.push(all);
+    }
+    waited
+}
+
+/// Whether ids name one person or more, none blank and none twice.
+fn good_ids(ids: &Ids) -> bool {
+    let list = ids.list();
+    let distinct: BTreeSet<&String> = list.iter().collect();
+    !list.is_empty() && !list.iter().any(|id| blank(Some(id))) && distinct.len() == list.len()
 }
 
 /// Whether a path stays inside the folder.
@@ -188,10 +335,11 @@ fn own(plan: &Plan, found: &mut Found) {
             found.plan(Reason::LimitsRepeats);
         }
         if limits
-            .minutes
-            .is_some_and(|minutes| !(1..=10_080).contains(&minutes))
+            .deadline
+            .as_deref()
+            .is_some_and(|deadline| !is_deadline(deadline))
         {
-            found.plan(Reason::LimitsMinutes);
+            found.plan(Reason::LimitsDeadline);
         }
         if limits.cost.is_some_and(|cost| cost <= 0.0) {
             found.plan(Reason::LimitsCost);
@@ -200,6 +348,7 @@ fn own(plan: &Plan, found: &mut Found) {
             found.plan(Reason::LimitsMonth);
         }
     }
+    let waited = waited_for(&plan.steps);
     let mut seen = BTreeSet::new();
     for (n, step) in plan.steps.iter().enumerate() {
         let name = if step.id.is_empty() {
@@ -214,6 +363,62 @@ fn own(plan: &Plan, found: &mut Found) {
             found.add(Some(&name), Reason::StepDuplicate, None);
         }
         step_problems(step, &name, found);
+        order_problems(plan, n, &waited[n], &name, found);
+    }
+}
+
+/// The problems of when a step is done: whom it waits for, its deadline, its choices, the answer
+/// it is for and the items it is done for.
+fn order_problems(plan: &Plan, n: usize, waited: &BTreeSet<usize>, name: &str, found: &mut Found) {
+    let at = Some(name);
+    let step = &plan.steps[n];
+    let place = |id: &str| plan.steps.iter().position(|step| step.id == id);
+    if let Some(after) = &step.after {
+        let earlier = &plan.steps[..n];
+        let distinct: BTreeSet<&String> = after.iter().collect();
+        if after
+            .iter()
+            .any(|name| !earlier.iter().any(|step| &step.id == name))
+            || distinct.len() != after.len()
+        {
+            found.add(at, Reason::StepAfter, None);
+        }
+    }
+    if step
+        .deadline
+        .as_deref()
+        .is_some_and(|deadline| !is_deadline(deadline))
+    {
+        found.add(at, Reason::StepDeadline, None);
+    }
+    if let Some(choices) = &step.choices {
+        let distinct: BTreeSet<&String> = choices.iter().collect();
+        if choices.len() < 2
+            || choices.iter().any(|choice| blank(Some(choice)))
+            || distinct.len() != choices.len()
+        {
+            found.add(at, Reason::StepChoices, None);
+        }
+    }
+    if let Some(when) = &step.when {
+        let fits = when.len() == 1
+            && when.iter().all(|(id, answer)| {
+                place(id).is_some_and(|asked| {
+                    waited.contains(&asked)
+                        && plan.steps[asked]
+                            .choices
+                            .as_ref()
+                            .is_some_and(|choices| choices.contains(answer))
+                })
+            });
+        if !fits {
+            found.add(at, Reason::StepWhen, None);
+        }
+    }
+    if let Some(for_each) = &step.for_each {
+        if !place(for_each).is_some_and(|items| waited.contains(&items)) {
+            found.add(at, Reason::StepForEach, None);
+        }
     }
 }
 
@@ -244,12 +449,16 @@ fn step_problems(step: &Step, name: &str, found: &mut Found) {
     if step.on_fail.is_some() && step.by != By::Algorithm {
         found.add(at, Reason::StepOnFail, None);
     }
+    if step
+        .person
+        .as_ref()
+        .is_some_and(|person| step.by != By::Person || !good_ids(person))
+    {
+        found.add(at, Reason::StepPerson, None);
+    }
     let proofs = step.proofs();
     if step.by == By::Agent && proofs.is_empty() {
         found.add(at, Reason::ProofMissing, None);
-    }
-    if matches!(step.by, By::Person | By::Plan) && !proofs.is_empty() {
-        found.add(at, Reason::ProofMisplaced, None);
     }
     if proofs.len() > MOST_PROOFS {
         found.add(at, Reason::ProofCount, None);
@@ -261,8 +470,14 @@ fn step_problems(step: &Step, name: &str, found: &mut Found) {
                     || proof.agent.is_some()
                     || proof.model.is_some()
                     || proof.ask.is_some()
+                    || proof.person.is_some()
             }
-            Prover::Agent => proof.run.is_some() || proof.needs.is_some() || proof.ask.is_some(),
+            Prover::Agent => {
+                proof.run.is_some()
+                    || proof.needs.is_some()
+                    || proof.ask.is_some()
+                    || proof.person.is_some()
+            }
             Prover::Person => {
                 proof.run.is_some()
                     || proof.needs.is_some()
@@ -293,7 +508,15 @@ fn step_problems(step: &Step, name: &str, found: &mut Found) {
                     found.add(at, Reason::ProofSameAgent, None);
                 }
             }
-            Prover::Person => {}
+            Prover::Person => {
+                if proof
+                    .person
+                    .as_ref()
+                    .is_some_and(|person| !good_ids(person))
+                {
+                    found.add(at, Reason::ProofPerson, None);
+                }
+            }
         }
     }
 }
@@ -335,6 +558,7 @@ pub(crate) fn names(text: &str) -> Vec<&str> {
 
 fn references(plan: &Plan, found: &mut Found) {
     let ids: Vec<&str> = plan.steps.iter().map(|step| step.id.as_str()).collect();
+    let waited = waited_for(&plan.steps);
     for (n, step) in plan.steps.iter().enumerate() {
         let work = [Some(step.what.as_str()), step.run.as_deref()];
         let mut proofs = Vec::new();
@@ -346,30 +570,37 @@ fn references(plan: &Plan, found: &mut Found) {
             ]);
             proofs.extend(proof.needs().iter().map(|need| Some(need.path())));
         }
-        // A proof is asked after the work it proves, so it may also name its own step.
+        // A proof comes after the work it proves, so it may also name its own step's answer.
         let texts = work
             .into_iter()
-            .map(|text| (text, n))
-            .chain(proofs.into_iter().map(|text| (text, n + 1)));
-        for (text, before) in texts {
+            .map(|text| (text, false))
+            .chain(proofs.into_iter().map(|text| (text, true)));
+        for (text, in_proof) in texts {
             for name in text.map(names).unwrap_or_default() {
-                if name == "asked" {
+                let shown = Some(format!("{{{{{name}}}}}"));
+                let mut parts = name.split('.');
+                let base = parts.next().unwrap_or_default();
+                if parts.any(str::is_empty) {
+                    found.add(Some(&step.id), Reason::ReferenceUnknown, shown);
                     continue;
                 }
-                match ids.iter().position(|id| *id == name) {
-                    None => found.add(
-                        Some(&step.id),
-                        Reason::ReferenceUnknown,
-                        Some(format!("{{{{{name}}}}}")),
-                    ),
-                    Some(at) if at >= before => {
-                        found.add(
-                            Some(&step.id),
-                            Reason::ReferenceNotBefore,
-                            Some(format!("{{{{{name}}}}}")),
-                        );
+                if base == "asked" {
+                    continue;
+                }
+                if base == "item" {
+                    if step.for_each.is_none() {
+                        found.add(Some(&step.id), Reason::ReferenceItem, shown);
                     }
-                    Some(_) => {}
+                    continue;
+                }
+                let reason = match ids.iter().position(|id| *id == base) {
+                    None => Some(Reason::ReferenceUnknown),
+                    Some(at) if waited[n].contains(&at) || (in_proof && at == n) => None,
+                    Some(at) if at >= n => Some(Reason::ReferenceNotBefore),
+                    Some(_) => Some(Reason::ReferenceNotWaited),
+                };
+                if let Some(reason) = reason {
+                    found.add(Some(&step.id), reason, shown);
                 }
             }
         }
@@ -378,7 +609,45 @@ fn references(plan: &Plan, found: &mut Found) {
 
 #[cfg(test)]
 mod tests {
-    use super::{inside, names, valid_time};
+    use super::{inside, is_deadline, names, valid_time};
+
+    #[test]
+    fn deadlines_are_dates_with_offsets_or_durations_above_zero() {
+        for good in [
+            "P7D",
+            "P2W",
+            "PT45M",
+            "P1DT12H",
+            "PT0H30M",
+            "2027-01-15T18:00-03:00",
+            "2027-01-15T18:00:00Z",
+            "2028-02-29T09:30:15.250+05:30",
+        ] {
+            assert!(is_deadline(good), "{good}");
+        }
+        for bad in [
+            "",
+            "P",
+            "PT",
+            "P1DT",
+            "P0D",
+            "PT0S",
+            "P1M",
+            "P1Y",
+            "P1W2D",
+            "P1.5D",
+            "7 days",
+            "2027-01-15",
+            "2027-01-15T18:00",
+            "2027-02-29T09:00Z",
+            "2027-13-01T09:00Z",
+            "2027-01-15T24:00Z",
+            "2027-01-15t18:00z",
+            "2027-01-15T18:00:00.Z",
+        ] {
+            assert!(!is_deadline(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn names_are_read_with_spaces_and_without() {

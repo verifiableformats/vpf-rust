@@ -6,10 +6,13 @@ const BY: [&str; 4] = ["agent", "algorithm", "person", "plan"];
 const PROVER: [&str; 3] = ["algorithm", "agent", "person"];
 const TOOLS: [&str; 5] = ["read", "write", "commands", "internet", "screen"];
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const STEP_FIELDS: [&str; 10] = [
-    "id", "do", "by", "proof", "run", "on_fail", "agent", "model", "tools", "plan",
+const STEP_FIELDS: [&str; 16] = [
+    "id", "do", "by", "proof", "after", "deadline", "choices", "when", "for_each", "run",
+    "on_fail", "agent", "model", "tools", "person", "plan",
 ];
-const PROOF_FIELDS: [&str; 7] = ["by", "run", "needs", "check", "agent", "model", "ask"];
+const PROOF_FIELDS: [&str; 8] = [
+    "by", "run", "needs", "check", "agent", "model", "ask", "person",
+];
 
 type Test = fn(&Value) -> bool;
 /// The fields a kind of need must have, and those it may have.
@@ -38,6 +41,18 @@ fn is_texts(value: &Value) -> bool {
         .is_some_and(|items| items.iter().all(Value::is_string))
 }
 
+/// One id, or a list of them.
+fn is_ids(value: &Value) -> bool {
+    value.is_string() || is_texts(value)
+}
+
+/// An object whose values are all texts.
+fn is_answers(value: &Value) -> bool {
+    value
+        .as_object()
+        .is_some_and(|answers| answers.values().all(Value::is_string))
+}
+
 fn one_of(value: &Value, allowed: &[&str]) -> bool {
     value.as_str().is_some_and(|text| allowed.contains(&text))
 }
@@ -50,7 +65,7 @@ pub(crate) fn shape(plan: &Value) -> Vec<String> {
     };
     match plan.get("$schema") {
         Some(Value::String(schema)) if schema == crate::SCHEMA => {}
-        Some(other) => return vec![format!("$schema is {other}, not \"vpf/1\"")],
+        Some(other) => return vec![format!("$schema is {other}, not \"vpf/1.1\"")],
         None => return vec!["$schema is missing".to_owned()],
     }
     let mut out = Shape { wrong: &mut wrong };
@@ -62,9 +77,9 @@ pub(crate) fn shape(plan: &Value) -> Vec<String> {
     }
     if let Some(limits) = plan.get("limits") {
         if let Some(limits) = limits.as_object() {
-            out.only(limits, &["repeats", "minutes", "cost", "month"], "limits.");
+            out.only(limits, &["repeats", "deadline", "cost", "month"], "limits.");
             out.may(limits, "repeats", is_count, "limits.");
-            out.may(limits, "minutes", is_count, "limits.");
+            out.may(limits, "deadline", is_text, "limits.");
             out.may(limits, "cost", is_number, "limits.");
             out.may(limits, "month", is_number, "limits.");
         } else {
@@ -88,7 +103,7 @@ impl Shape<'_> {
         for key in object.keys() {
             if !allowed.contains(&key.as_str()) {
                 self.wrong
-                    .push(format!("{at}{key} is not a field of VPF 1"));
+                    .push(format!("{at}{key} is not a field of VPF 1.1"));
             }
         }
     }
@@ -146,9 +161,14 @@ impl Shape<'_> {
         self.need(step, "id", is_text, at);
         self.need(step, "do", is_text, at);
         self.need(step, "by", |v| one_of(v, &BY), at);
-        for key in ["run", "agent", "model", "plan"] {
+        for key in ["run", "agent", "model", "plan", "deadline", "for_each"] {
             self.may(step, key, is_text, at);
         }
+        for key in ["after", "choices"] {
+            self.may(step, key, is_texts, at);
+        }
+        self.may(step, "when", is_answers, at);
+        self.may(step, "person", is_ids, at);
         self.may(step, "on_fail", |v| v == "agent", at);
         self.may(
             step,
@@ -183,6 +203,7 @@ impl Shape<'_> {
         for key in ["run", "check", "agent", "model", "ask"] {
             self.may(proof, key, is_text, at);
         }
+        self.may(proof, "person", is_ids, at);
         match proof.get("needs") {
             None => {}
             Some(Value::Array(needs)) => {

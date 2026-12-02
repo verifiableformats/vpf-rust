@@ -5,7 +5,7 @@ Read, check and show plans in the [Verifiable Plan Format](https://verifiablepla
 A plan says what is wanted, who does each step and what proves each step is done. This SDK reads a plan from its JSON
 text, tells every problem the [specification](https://verifiableplanformat.org/specification/v1/problems) defines, and
 says the plan in words a person can read before it runs. It passes every
-[conformance case](https://verifiableplanformat.org/specification/v1/conformance) of VPF 1.
+[conformance case](https://verifiableplanformat.org/specification/v1/conformance) of VPF 1.1.
 
 | Crate                          | What it is                                       |
 | ------------------------------ | ------------------------------------------------ |

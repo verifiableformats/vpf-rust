@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use crate::plan::{By, OnFail, Plan, Proof, Prover};
+use crate::plan::{By, OnFail, Plan, Proof, Prover, Step};
 
 /// One step, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,6 +13,11 @@ pub struct StepWords {
     pub id: String,
     /// What to do.
     pub what: String,
+    /// The answers it may give, when it offers choices.
+    pub choices: Vec<String>,
+    /// When it starts and whether it runs, one sentence each. Empty when it simply follows the
+    /// step before it.
+    pub when: Vec<String>,
     /// Who does it, such as "An algorithm runs `make test`".
     pub who: String,
     /// What proves it, one line per proof.
@@ -45,6 +50,89 @@ impl std::fmt::Display for ProofWords {
 
 const BEHIND: &str = "If the command fails, an agent fixes what stands in the way, and the command runs again as the proof.";
 
+const UNITS: [(u8, &str); 5] = [
+    (b'W', "week"),
+    (b'D', "day"),
+    (b'H', "hour"),
+    (b'M', "minute"),
+    (b'S', "second"),
+];
+
+/// Words in a list: "ana", "ana and bruno", "ana, bruno and carla".
+fn listed<S: AsRef<str>>(words: &[S]) -> String {
+    joined(words, "and")
+}
+
+/// Words in a list, the last one joined by this word: "ana, bruno or carla".
+fn joined<S: AsRef<str>>(words: &[S], last_with: &str) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.as_ref().to_owned(),
+        [first @ .., last] => {
+            let first: Vec<&str> = first.iter().map(AsRef::as_ref).collect();
+            format!("{} {last_with} {}", first.join(", "), last.as_ref())
+        }
+    }
+}
+
+/// A deadline, in words: "within 7 days", or "by 2027-01-15 18:00 (-03:00)".
+pub fn deadline_words(text: &str) -> String {
+    if let Some(duration) = text.strip_prefix('P') {
+        let mut parts = Vec::new();
+        let mut digits = String::new();
+        for byte in duration.bytes().filter(|byte| *byte != b'T') {
+            if byte.is_ascii_digit() {
+                digits.push(char::from(byte));
+                continue;
+            }
+            let number: u64 = digits.parse().unwrap_or_default();
+            digits.clear();
+            if let Some((_, unit)) = UNITS.iter().find(|(letter, _)| *letter == byte) {
+                if number > 0 {
+                    let plural = if number == 1 { "" } else { "s" };
+                    parts.push(format!("{number} {unit}{plural}"));
+                }
+            }
+        }
+        return format!("within {}", listed(&parts));
+    }
+    let (date, time) = text.split_once('T').unwrap_or((text, ""));
+    let zone = if time.ends_with('Z') {
+        "UTC"
+    } else {
+        time.get(time.len().saturating_sub(6)..).unwrap_or_default()
+    };
+    format!("by {date} {} ({zone})", time.get(..5).unwrap_or(time))
+}
+
+/// When a step starts and whether it runs, in words.
+fn when_words(step: &Step) -> Vec<String> {
+    let mut said = Vec::new();
+    if let Some(after) = &step.after {
+        said.push(if after.is_empty() {
+            "At the start of the run, beside the other steps.".to_owned()
+        } else {
+            format!("After {}.", listed(after))
+        });
+    }
+    for (id, answer) in step.when.iter().flatten() {
+        said.push(format!("Only when {id} answers “{answer}”."));
+    }
+    if let Some(items) = step
+        .for_each
+        .as_deref()
+        .filter(|items| !items.trim().is_empty())
+    {
+        said.push(format!(
+            "Once for each item of {items}, all at the same time."
+        ));
+    }
+    if let Some(deadline) = step.deadline.as_deref().filter(|d| !d.trim().is_empty()) {
+        said.push(format!("It must be done {}.", deadline_words(deadline)));
+    }
+    said
+}
+
 fn proof_words(proof: &Proof) -> ProofWords {
     let words = |says: &str, code: Option<String>, quote: Option<String>| ProofWords {
         says: says.to_owned(),
@@ -65,12 +153,19 @@ fn proof_words(proof: &Proof) -> ProofWords {
             None,
             proof.check.clone(),
         ),
-        Prover::Person => match &proof.ask {
-            Some(ask) if !ask.trim().is_empty() => {
-                words("The person answers yes to:", None, Some(ask.clone()))
+        Prover::Person => {
+            let who = proof.person.as_ref().map_or_else(
+                || "The person who asked".to_owned(),
+                // Any one of a group answers for all.
+                |person| joined(person.list(), "or"),
+            );
+            match &proof.ask {
+                Some(ask) if !ask.trim().is_empty() => {
+                    words(&format!("{who} answers yes to:"), None, Some(ask.clone()))
+                }
+                _ => words(&format!("{who} approves."), None, None),
             }
-            _ => words("The person approves.", None, None),
-        },
+        }
     }
 }
 
@@ -86,7 +181,17 @@ pub fn words(plan: &Plan) -> Vec<StepWords> {
                     "An algorithm runs `{}`",
                     step.run.as_deref().unwrap_or_default()
                 ),
-                By::Person => "A person".to_owned(),
+                By::Person => match &step.person {
+                    None => "The person who asked".to_owned(),
+                    Some(person) => {
+                        let together = if person.list().len() > 1 {
+                            ", together"
+                        } else {
+                            ""
+                        };
+                        format!("{}{together}", listed(person.list()))
+                    }
+                },
                 By::Plan => format!(
                     "Another plan: `{}`",
                     step.plan.as_deref().unwrap_or_default()
@@ -117,6 +222,8 @@ pub fn words(plan: &Plan) -> Vec<StepWords> {
                 number: n + 1,
                 id: step.id.clone(),
                 what: step.what.clone(),
+                choices: step.choices.clone().unwrap_or_default(),
+                when: when_words(step),
                 who,
                 proofs,
             }
@@ -130,9 +237,17 @@ pub fn words_text(plan: &Plan) -> String {
     for step in words(plan) {
         let _ = write!(
             text,
-            "\nStep {} · {}\n  What to do:     {}\n  Who does it:    {}\n",
-            step.number, step.id, step.what, step.who
+            "\nStep {} · {}\n  What to do:     {}\n",
+            step.number, step.id, step.what
         );
+        if !step.choices.is_empty() {
+            let _ = writeln!(text, "  Answers one of: {}", step.choices.join(", "));
+        }
+        for (i, when) in step.when.iter().enumerate() {
+            let label = if i == 0 { "When:" } else { "" };
+            let _ = writeln!(text, "  {label:<15} {when}");
+        }
+        let _ = writeln!(text, "  Who does it:    {}", step.who);
         for (i, proof) in step.proofs.iter().enumerate() {
             let label = if i == 0 { "What proves it:" } else { "" };
             let _ = writeln!(text, "  {label:<15} {proof}");
@@ -148,7 +263,7 @@ mod tests {
     #[test]
     fn a_plan_reads_in_words() {
         let text = r#"{
-          "$schema": "vpf/1",
+          "$schema": "vpf/1.1",
           "wish": "The report, sent",
           "steps": [
             { "id": "numbers", "do": "Export the sales.", "by": "algorithm", "run": "export", "on_fail": "agent" },
@@ -171,13 +286,58 @@ Step 2 · report
   What to do:     Write the report.
   Who does it:    An agent
   What proves it: These must be there: `report.md`
-                  The person answers yes to: “Send it?”
+                  The person who asked answers yes to: “Send it?”
 
 Step 3 · send
   What to do:     Send it.
-  Who does it:    A person
+  Who does it:    The person who asked
   What proves it: Their word stands.
 ";
         assert_eq!(words_text(&plan), expected);
+    }
+
+    #[test]
+    fn people_order_choices_and_items_read_in_words() {
+        let text = r#"{
+          "$schema": "vpf/1.1",
+          "wish": "A new hire",
+          "steps": [
+            { "id": "kind", "do": "Choose the contract.", "by": "person", "person": "finance",
+              "choices": ["employment", "agreement"], "deadline": "P1DT12H" },
+            { "id": "candidates", "do": "List them.", "by": "algorithm", "run": "list", "after": [] },
+            { "id": "interviews", "do": "Interview {{item}}.", "by": "person",
+              "person": ["ana", "bruno", "carla"], "after": ["kind", "candidates"],
+              "when": { "kind": "employment" }, "for_each": "candidates",
+              "deadline": "2027-01-15T18:00:00-03:00",
+              "proof": { "by": "person", "person": ["ana", "bruno"], "ask": "Done?" } }
+          ]
+        }"#;
+        let report = crate::check(text);
+        assert!(report.problems.is_empty(), "{:?}", report.problems);
+        let expected = "The wish: A new hire
+
+Step 1 · kind
+  What to do:     Choose the contract.
+  Answers one of: employment, agreement
+  When:           It must be done within 1 day and 12 hours.
+  Who does it:    finance
+  What proves it: Their word stands.
+
+Step 2 · candidates
+  What to do:     List them.
+  When:           At the start of the run, beside the other steps.
+  Who does it:    An algorithm runs `list`
+  What proves it: The command ends without an error.
+
+Step 3 · interviews
+  What to do:     Interview {{item}}.
+  When:           After kind and candidates.
+                  Only when kind answers “employment”.
+                  Once for each item of candidates, all at the same time.
+                  It must be done by 2027-01-15 18:00 (-03:00).
+  Who does it:    ana, bruno and carla, together
+  What proves it: ana or bruno answers yes to: “Done?”
+";
+        assert_eq!(words_text(&report.plan.expect("a plan")), expected);
     }
 }

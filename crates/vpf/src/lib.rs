@@ -6,7 +6,7 @@
 //!
 //! ```
 //! let text = r#"{
-//!   "$schema": "vpf/1",
+//!   "$schema": "vpf/1.1",
 //!   "wish": "Say hello",
 //!   "steps": [{ "id": "hello", "do": "Say hello.", "by": "person" }]
 //! }"#;
@@ -26,7 +26,7 @@ mod words;
 
 pub use check::{Problem, Report, check, check_plan};
 pub use plan::{
-    By, Day, Limits, Need, OnFail, Plan, Proof, Proofs, Prover, SCHEMA, Start, Step, Tool,
+    By, Day, Ids, Limits, Need, OnFail, Plan, Proof, Proofs, Prover, SCHEMA, Start, Step, Tool,
 };
 pub use reason::Reason;
-pub use words::{ProofWords, StepWords, words, words_text};
+pub use words::{ProofWords, StepWords, deadline_words, words, words_text};

@@ -1,9 +1,11 @@
 //! A plan, as the file says it.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
-/// The `$schema` of version 1.
-pub const SCHEMA: &str = "vpf/1";
+/// The `$schema` of version 1.1.
+pub const SCHEMA: &str = "vpf/1.1";
 
 /// A plan: what the person wishes, when a run starts, how far it may go, and its steps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -44,7 +46,6 @@ impl Plan {
         let limits = self.limits.clone().unwrap_or_default();
         Limits {
             repeats: Some(limits.repeats.unwrap_or(3)),
-            minutes: Some(limits.minutes.unwrap_or(60)),
             ..limits
         }
     }
@@ -97,9 +98,10 @@ pub struct Limits {
     /// How many times refused work may be done again before the person is asked. 3 when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeats: Option<u32>,
-    /// The longest a run may take, in minutes. 60 when absent.
+    /// When a run must be done: a date and time with its offset, or a duration from its start.
+    /// No limit when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub minutes: Option<u32>,
+    pub deadline: Option<String>,
     /// The most one run may cost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
@@ -121,6 +123,21 @@ pub struct Step {
     /// What proves the work: one proof or a list, as the file wrote it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proof: Option<Proofs>,
+    /// The earlier steps it waits for. When absent, it waits for the step written before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<Vec<String>>,
+    /// When it must be done: a date and time with its offset, or a duration from its start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline: Option<String>,
+    /// The answers it may give, one of which it gives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Vec<String>>,
+    /// The one answer of an earlier step it is done for, as `{ "step": "answer" }`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<BTreeMap<String, String>>,
+    /// The earlier step for each item of whose answer it is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_each: Option<String>,
     /// The command an algorithm runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -136,6 +153,9 @@ pub struct Step {
     /// The only kinds of tools the agent may use.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<Tool>>,
+    /// The person or the group that does a person's step. The person who asked when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Ids>,
     /// The other plan that runs as this step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
@@ -148,6 +168,26 @@ impl Step {
             None => &[],
             Some(Proofs::One(proof)) => std::slice::from_ref(proof),
             Some(Proofs::Many(proofs)) => proofs,
+        }
+    }
+}
+
+/// The id of one person, or the ids of a group whose members answer as one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Ids {
+    /// One person.
+    One(String),
+    /// A group: any one of them answers for all.
+    Many(Vec<String>),
+}
+
+impl Ids {
+    /// The ids, in order.
+    pub fn list(&self) -> &[String] {
+        match self {
+            Self::One(id) => std::slice::from_ref(id),
+            Self::Many(ids) => ids,
         }
     }
 }
@@ -219,6 +259,9 @@ pub struct Proof {
     /// What the person is asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
+    /// The person or the group asked. The person who asked for the run when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Ids>,
 }
 
 impl Proof {

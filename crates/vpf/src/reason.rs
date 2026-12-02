@@ -13,7 +13,7 @@ pub enum Reason {
     StartMinutes,
     StartPaths,
     LimitsRepeats,
-    LimitsMinutes,
+    LimitsDeadline,
     LimitsCost,
     LimitsMonth,
     StepId,
@@ -23,24 +23,32 @@ pub enum Reason {
     StepPlan,
     StepAgent,
     StepOnFail,
+    StepPerson,
+    StepAfter,
+    StepDeadline,
+    StepChoices,
+    StepWhen,
+    StepForEach,
     ProofMissing,
-    ProofMisplaced,
     ProofCount,
     ProofAlgorithm,
     ProofAgent,
     ProofSameAgent,
     ProofFields,
+    ProofPerson,
     NeedPath,
     NeedAtLeast,
     NeedFiles,
     NeedHeadings,
     ReferenceUnknown,
     ReferenceNotBefore,
+    ReferenceNotWaited,
+    ReferenceItem,
 }
 
 impl Reason {
     /// Every reason, in the order of the specification's table.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 39] = [
         Self::FileInvalid,
         Self::PlanWish,
         Self::PlanSteps,
@@ -49,7 +57,7 @@ impl Reason {
         Self::StartMinutes,
         Self::StartPaths,
         Self::LimitsRepeats,
-        Self::LimitsMinutes,
+        Self::LimitsDeadline,
         Self::LimitsCost,
         Self::LimitsMonth,
         Self::StepId,
@@ -59,19 +67,27 @@ impl Reason {
         Self::StepPlan,
         Self::StepAgent,
         Self::StepOnFail,
+        Self::StepPerson,
+        Self::StepAfter,
+        Self::StepDeadline,
+        Self::StepChoices,
+        Self::StepWhen,
+        Self::StepForEach,
         Self::ProofMissing,
-        Self::ProofMisplaced,
         Self::ProofCount,
         Self::ProofAlgorithm,
         Self::ProofAgent,
         Self::ProofSameAgent,
         Self::ProofFields,
+        Self::ProofPerson,
         Self::NeedPath,
         Self::NeedAtLeast,
         Self::NeedFiles,
         Self::NeedHeadings,
         Self::ReferenceUnknown,
         Self::ReferenceNotBefore,
+        Self::ReferenceNotWaited,
+        Self::ReferenceItem,
     ];
 
     /// The reason's id, such as `proof.missing`.
@@ -85,7 +101,7 @@ impl Reason {
             Self::StartMinutes => "start.minutes",
             Self::StartPaths => "start.paths",
             Self::LimitsRepeats => "limits.repeats",
-            Self::LimitsMinutes => "limits.minutes",
+            Self::LimitsDeadline => "limits.deadline",
             Self::LimitsCost => "limits.cost",
             Self::LimitsMonth => "limits.month",
             Self::StepId => "step.id",
@@ -95,26 +111,34 @@ impl Reason {
             Self::StepPlan => "step.plan",
             Self::StepAgent => "step.agent",
             Self::StepOnFail => "step.on_fail",
+            Self::StepPerson => "step.person",
+            Self::StepAfter => "step.after",
+            Self::StepDeadline => "step.deadline",
+            Self::StepChoices => "step.choices",
+            Self::StepWhen => "step.when",
+            Self::StepForEach => "step.for_each",
             Self::ProofMissing => "proof.missing",
-            Self::ProofMisplaced => "proof.misplaced",
             Self::ProofCount => "proof.count",
             Self::ProofAlgorithm => "proof.algorithm",
             Self::ProofAgent => "proof.agent",
             Self::ProofSameAgent => "proof.same_agent",
             Self::ProofFields => "proof.fields",
+            Self::ProofPerson => "proof.person",
             Self::NeedPath => "need.path",
             Self::NeedAtLeast => "need.at_least",
             Self::NeedFiles => "need.files",
             Self::NeedHeadings => "need.headings",
             Self::ReferenceUnknown => "reference.unknown",
             Self::ReferenceNotBefore => "reference.not_before",
+            Self::ReferenceNotWaited => "reference.not_waited",
+            Self::ReferenceItem => "reference.item",
         }
     }
 
     /// The problem, in an English sentence.
     pub const fn sentence(self) -> &'static str {
         match self {
-            Self::FileInvalid => "The file is not a plan in VPF 1.",
+            Self::FileInvalid => "The file is not a plan in VPF 1.1.",
             Self::PlanWish => "The plan does not say what the person wishes.",
             Self::PlanSteps => "The plan has no step, or more than 200.",
             Self::StartDays => "A schedule has no day.",
@@ -122,10 +146,12 @@ impl Reason {
             Self::StartMinutes => "A run every so many minutes is set to 0.",
             Self::StartPaths => "A start on files names no path.",
             Self::LimitsRepeats => "Repeats are not 1 to 100.",
-            Self::LimitsMinutes => "The minutes of a run are not 1 to 10080.",
+            Self::LimitsDeadline => {
+                "The deadline of a run is neither a date and time with its offset nor a duration above zero."
+            }
             Self::LimitsCost => "The cost of a run is not more than 0.",
             Self::LimitsMonth => "The cost of a month is not more than 0.",
-            Self::StepId => "An id is not 1 to 24 small letters, digits or -, or is asked.",
+            Self::StepId => "An id is not 1 to 24 small letters, digits or -, or is asked or item.",
             Self::StepDuplicate => "Two steps have the same id.",
             Self::StepDo => "A step does not say what to do.",
             Self::StepRun => "An algorithm has no command, or a step done by someone else has one.",
@@ -134,8 +160,21 @@ impl Reason {
             }
             Self::StepAgent => "A step no agent does chooses an agent, a model or tools.",
             Self::StepOnFail => "A step that is not an algorithm has someone behind it.",
+            Self::StepPerson => {
+                "A step that is not a person's names a person, or names a blank id, no id or an id twice."
+            }
+            Self::StepAfter => {
+                "A step waits for a step that is not written before it, or names one twice."
+            }
+            Self::StepDeadline => {
+                "A deadline is neither a date and time with its offset nor a duration above zero."
+            }
+            Self::StepChoices => "A step has fewer than 2 choices, a blank one, or one twice.",
+            Self::StepWhen => {
+                "A step is not for one answer of a step it waits for and that has that choice."
+            }
+            Self::StepForEach => "A step is done for each item of a step it does not wait for.",
             Self::ProofMissing => "A step an agent does has no proof.",
-            Self::ProofMisplaced => "A step a person or another plan does carries a proof.",
             Self::ProofCount => "A step has more than 8 proofs.",
             Self::ProofAlgorithm => {
                 "A proof by an algorithm has neither a command nor needs, or has both."
@@ -143,6 +182,7 @@ impl Reason {
             Self::ProofAgent => "A proof by an agent does not say what to look for.",
             Self::ProofSameAgent => "The agent that does a step is the one that judges it.",
             Self::ProofFields => "A proof has a field of another kind of proof.",
+            Self::ProofPerson => "A proof by a person names a blank id, no id or an id twice.",
             Self::NeedPath => "A need has no path, or its path is outside the folder.",
             Self::NeedAtLeast => "A need of files asks for at least 0.",
             Self::NeedFiles => "A need of names does not say which files.",
@@ -151,6 +191,10 @@ impl Reason {
             Self::ReferenceNotBefore => {
                 "A text names its own step or a later one where it may not."
             }
+            Self::ReferenceNotWaited => {
+                "A text names an earlier step that its step does not wait for."
+            }
+            Self::ReferenceItem => "A text names item in a step that is not done for each item.",
         }
     }
 }
