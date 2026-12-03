@@ -419,6 +419,19 @@ fn order_problems(plan: &Plan, n: usize, waited: &BTreeSet<usize>, name: &str, f
             found.add(at, Reason::StepWhen, None);
         }
     }
+    for back in step
+        .proofs()
+        .iter()
+        .filter_map(|proof| proof.back_to.as_ref())
+    {
+        let distinct: BTreeSet<&String> = back.iter().collect();
+        let waits = back
+            .iter()
+            .all(|id| place(id).is_some_and(|earlier| waited.contains(&earlier)));
+        if back.is_empty() || distinct.len() != back.len() || !waits || step.for_each.is_some() {
+            found.add(at, Reason::ProofBackTo, None);
+        }
+    }
     if let Some(for_each) = &step.for_each {
         if !place(for_each).is_some_and(|items| waited.contains(&items)) {
             found.add(at, Reason::StepForEach, None);

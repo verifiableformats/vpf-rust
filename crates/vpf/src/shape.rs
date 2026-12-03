@@ -10,8 +10,8 @@ const STEP_FIELDS: [&str; 16] = [
     "id", "do", "by", "proof", "after", "deadline", "choices", "when", "for_each", "run",
     "on_fail", "agent", "model", "tools", "person", "plan",
 ];
-const PROOF_FIELDS: [&str; 8] = [
-    "by", "run", "needs", "check", "agent", "model", "ask", "person",
+const PROOF_FIELDS: [&str; 9] = [
+    "by", "run", "needs", "check", "agent", "model", "ask", "person", "back_to",
 ];
 
 type Test = fn(&Value) -> bool;
@@ -218,6 +218,7 @@ impl Shape<'_> {
             self.may(proof, key, is_text, at);
         }
         self.may(proof, "person", is_ids, at);
+        self.may(proof, "back_to", is_texts, at);
         match proof.get("needs") {
             None => {}
             Some(Value::Array(needs)) => {

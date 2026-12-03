@@ -197,7 +197,20 @@ pub fn words(plan: &Plan) -> Vec<StepWords> {
                     step.plan.as_deref().unwrap_or_default()
                 ),
             };
-            let mut proofs: Vec<ProofWords> = step.proofs().iter().map(proof_words).collect();
+            let mut proofs: Vec<ProofWords> = Vec::new();
+            for proof in step.proofs() {
+                proofs.push(proof_words(proof));
+                if let Some(back) = proof.back_to.as_ref().filter(|back| !back.is_empty()) {
+                    proofs.push(ProofWords {
+                        says: format!(
+                            "If it refuses, the work may go back to {}.",
+                            joined(back, "or")
+                        ),
+                        code: None,
+                        quote: None,
+                    });
+                }
+            }
             if proofs.is_empty() {
                 let none = match step.by {
                     By::Person => "Their word stands.",
@@ -339,5 +352,32 @@ Step 3 · interviews
   What proves it: ana or bruno answers yes to: “Done?”
 ";
         assert_eq!(words_text(&report.plan.expect("a plan")), expected);
+    }
+
+    #[test]
+    fn a_proof_that_sends_work_back_says_where() {
+        let text = r#"{
+          "$schema": "vpf/1.1",
+          "wish": "A report",
+          "steps": [
+            { "id": "a", "do": "Write a.md.", "by": "person", "after": [] },
+            { "id": "b", "do": "Write b.md.", "by": "person", "after": [] },
+            { "id": "c", "do": "Write c.md.", "by": "person", "after": [] },
+            { "id": "report", "do": "Join the parts in report.md.", "by": "algorithm", "run": "cat a.md b.md > report.md",
+              "after": ["a", "b"], "proof": { "by": "person", "person": "editor", "ask": "Right?", "back_to": ["a", "b"] } }
+          ]
+        }"#;
+        let report = crate::check(text);
+        assert!(report.problems.is_empty(), "{:?}", report.problems);
+        let plan = report.plan.expect("a plan");
+        assert!(words_text(&plan).ends_with(
+            "Step 4 · report
+  What to do:     Join the parts in report.md.
+  When:           After a and b.
+  Who does it:    An algorithm runs `cat a.md b.md > report.md`
+  What proves it: editor answers yes to: “Right?”
+                  If it refuses, the work may go back to a or b.
+"
+        ));
     }
 }

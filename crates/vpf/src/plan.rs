@@ -266,6 +266,9 @@ pub struct Proof {
     /// The person or the group asked. The person who asked for the run when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<Ids>,
+    /// Earlier steps a refusal may send the work back to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_to: Option<Vec<String>>,
 }
 
 impl Proof {

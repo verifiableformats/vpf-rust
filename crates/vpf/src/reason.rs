@@ -37,6 +37,7 @@ pub enum Reason {
     ProofSameAgent,
     ProofFields,
     ProofPerson,
+    ProofBackTo,
     NeedPath,
     NeedAtLeast,
     NeedFiles,
@@ -49,7 +50,7 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, in the order of the specification's table.
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::FileInvalid,
         Self::PlanWish,
         Self::PlanSteps,
@@ -82,6 +83,7 @@ impl Reason {
         Self::ProofSameAgent,
         Self::ProofFields,
         Self::ProofPerson,
+        Self::ProofBackTo,
         Self::NeedPath,
         Self::NeedAtLeast,
         Self::NeedFiles,
@@ -127,6 +129,7 @@ impl Reason {
             Self::ProofSameAgent => "proof.same_agent",
             Self::ProofFields => "proof.fields",
             Self::ProofPerson => "proof.person",
+            Self::ProofBackTo => "proof.back_to",
             Self::NeedPath => "need.path",
             Self::NeedAtLeast => "need.at_least",
             Self::NeedFiles => "need.files",
@@ -187,6 +190,9 @@ impl Reason {
             Self::ProofSameAgent => "The agent that does a step is the one that judges it.",
             Self::ProofFields => "A proof has a field of another kind of proof.",
             Self::ProofPerson => "A proof by a person names a blank id, no id or an id twice.",
+            Self::ProofBackTo => {
+                "A proof sends work back to no step, to a step twice, to a step its step does not wait for, or from a step done for each item."
+            }
             Self::NeedPath => "A need has no path, or its path is outside the folder.",
             Self::NeedAtLeast => "A need of files asks for at least 0.",
             Self::NeedFiles => "A need of names does not say which files.",
