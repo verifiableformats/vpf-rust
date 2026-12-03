@@ -37,6 +37,7 @@ pub enum Reason {
     ProofAgent,
     ProofSameAgent,
     ProofFields,
+    ProofTools,
     ProofPerson,
     ProofBackTo,
     NeedPath,
@@ -51,7 +52,7 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, in the order of the specification's table.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::FileInvalid,
         Self::PlanWish,
         Self::PlanSteps,
@@ -84,6 +85,7 @@ impl Reason {
         Self::ProofAgent,
         Self::ProofSameAgent,
         Self::ProofFields,
+        Self::ProofTools,
         Self::ProofPerson,
         Self::ProofBackTo,
         Self::NeedPath,
@@ -131,6 +133,7 @@ impl Reason {
             Self::ProofAgent => "proof.agent",
             Self::ProofSameAgent => "proof.same_agent",
             Self::ProofFields => "proof.fields",
+            Self::ProofTools => "proof.tools",
             Self::ProofPerson => "proof.person",
             Self::ProofBackTo => "proof.back_to",
             Self::NeedPath => "need.path",
@@ -166,7 +169,7 @@ impl Reason {
             Self::StepDo => "A step does not say what to do.",
             Self::StepRun => "An algorithm has no command, or a step done by someone else has one.",
             Self::StepPlan => {
-                "A step done by a plan names none, or a step done by someone else names one."
+                "A step done by a plan names none or asks it a blank text, or a step done by someone else names one or says what it asks one."
             }
             Self::StepAgent => "A step no agent does chooses an agent, a model or tools.",
             Self::StepOnFail => "A step that is not an algorithm has someone behind it.",
@@ -195,6 +198,9 @@ impl Reason {
             Self::ProofAgent => "A proof by an agent does not say what to look for.",
             Self::ProofSameAgent => "The agent that does a step is the one that judges it.",
             Self::ProofFields => "A proof has a field of another kind of proof.",
+            Self::ProofTools => {
+                "The agent that proves is given a kind of tool other than read and internet."
+            }
             Self::ProofPerson => "A proof by a person names a blank id, no id or an id twice.",
             Self::ProofBackTo => {
                 "A proof sends work back to no step, to a step twice, to a step its step does not wait for, or from a step done for each item."

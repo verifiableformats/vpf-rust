@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use crate::plan::{By, OnFail, Plan, Proof, Prover, Step};
+use crate::plan::{By, OnFail, Plan, Proof, Prover, Step, Tool};
 
 /// One step, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,11 +175,18 @@ fn proof_words(proof: &Proof) -> ProofWords {
                 words("These must be there:", Some(paths.join(", ")), None)
             }
         }
-        Prover::Agent => words(
-            "Another agent must find this true:",
-            None,
-            proof.check.clone(),
-        ),
+        Prover::Agent => {
+            let web = proof
+                .tools
+                .as_ref()
+                .is_some_and(|tools| tools.contains(&Tool::Internet));
+            let says = if web {
+                "Another agent, which may read the web, must find this true:"
+            } else {
+                "Another agent must find this true:"
+            };
+            words(says, None, proof.check.clone())
+        }
         Prover::Person => {
             let who = proof.person.as_ref().map_or_else(
                 || "The person who asked".to_owned(),
@@ -219,10 +226,18 @@ pub fn words(plan: &Plan) -> Vec<StepWords> {
                         format!("{}{together}", listed(person.list()))
                     }
                 },
-                By::Plan => format!(
-                    "Another plan: `{}`",
-                    step.plan.as_deref().unwrap_or_default()
-                ),
+                By::Plan => {
+                    let asked = step
+                        .asked
+                        .as_deref()
+                        .filter(|asked| !asked.trim().is_empty())
+                        .map(|asked| format!(", asked “{asked}”"))
+                        .unwrap_or_default();
+                    format!(
+                        "Another plan: `{}`{asked}",
+                        step.plan.as_deref().unwrap_or_default()
+                    )
+                }
             };
             let mut proofs: Vec<ProofWords> = Vec::new();
             for proof in step.proofs() {

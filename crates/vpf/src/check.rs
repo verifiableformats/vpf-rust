@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::plan::{By, Ids, Need, Plan, Prover, Start, Step};
+use crate::plan::{By, Ids, Need, Plan, Proof, Prover, Start, Step, Tool};
 use crate::reason::Reason;
 use crate::shape::shape;
 
@@ -491,8 +491,12 @@ fn step_problems(step: &Step, name: &str, found: &mut Found) {
     }
     if if step.by == By::Plan {
         blank(step.plan.as_deref())
+            || step
+                .asked
+                .as_deref()
+                .is_some_and(|asked| blank(Some(asked)))
     } else {
-        step.plan.is_some()
+        step.plan.is_some() || step.asked.is_some()
     } {
         found.add(at, Reason::StepPlan, None);
     }
@@ -519,58 +523,72 @@ fn step_problems(step: &Step, name: &str, found: &mut Found) {
         found.add(at, Reason::ProofCount, None);
     }
     for proof in proofs {
-        let strays = match proof.by {
-            Prover::Algorithm => {
-                proof.check.is_some()
-                    || proof.agent.is_some()
-                    || proof.model.is_some()
-                    || proof.ask.is_some()
-                    || proof.person.is_some()
-            }
-            Prover::Agent => {
-                proof.run.is_some()
-                    || proof.needs.is_some()
-                    || proof.ask.is_some()
-                    || proof.person.is_some()
-            }
-            Prover::Person => {
-                proof.run.is_some()
-                    || proof.needs.is_some()
-                    || proof.check.is_some()
-                    || proof.agent.is_some()
-                    || proof.model.is_some()
-            }
-        };
-        if strays {
-            found.add(at, Reason::ProofFields, None);
+        proof_problems(step, proof, at, found);
+    }
+}
+
+/// The problems of one proof of a step.
+fn proof_problems(step: &Step, proof: &Proof, at: Option<&str>, found: &mut Found) {
+    let strays = match proof.by {
+        Prover::Algorithm => {
+            proof.check.is_some()
+                || proof.agent.is_some()
+                || proof.model.is_some()
+                || proof.tools.is_some()
+                || proof.ask.is_some()
+                || proof.person.is_some()
         }
-        match proof.by {
-            Prover::Algorithm => {
-                let by_command = proof.run.is_some();
-                let by_needs = !proof.needs().is_empty();
-                if by_command == by_needs || (by_command && blank(proof.run.as_deref())) {
-                    found.add(at, Reason::ProofAlgorithm, None);
-                }
-                for need in proof.needs() {
-                    need_problems(need, at, found);
-                }
+        Prover::Agent => {
+            proof.run.is_some()
+                || proof.needs.is_some()
+                || proof.ask.is_some()
+                || proof.person.is_some()
+        }
+        Prover::Person => {
+            proof.run.is_some()
+                || proof.needs.is_some()
+                || proof.check.is_some()
+                || proof.agent.is_some()
+                || proof.model.is_some()
+                || proof.tools.is_some()
+        }
+    };
+    if strays {
+        found.add(at, Reason::ProofFields, None);
+    }
+    match proof.by {
+        Prover::Algorithm => {
+            let by_command = proof.run.is_some();
+            let by_needs = !proof.needs().is_empty();
+            if by_command == by_needs || (by_command && blank(proof.run.as_deref())) {
+                found.add(at, Reason::ProofAlgorithm, None);
             }
-            Prover::Agent => {
-                if blank(proof.check.as_deref()) {
-                    found.add(at, Reason::ProofAgent, None);
-                }
-                if proof.agent.is_some() && proof.agent == step.agent {
-                    found.add(at, Reason::ProofSameAgent, None);
-                }
+            for need in proof.needs() {
+                need_problems(need, at, found);
             }
-            Prover::Person => {
-                if proof
-                    .person
-                    .as_ref()
-                    .is_some_and(|person| !good_ids(person))
-                {
-                    found.add(at, Reason::ProofPerson, None);
-                }
+        }
+        Prover::Agent => {
+            if blank(proof.check.as_deref()) {
+                found.add(at, Reason::ProofAgent, None);
+            }
+            if proof.agent.is_some() && proof.agent == step.agent {
+                found.add(at, Reason::ProofSameAgent, None);
+            }
+            if proof.tools.as_ref().is_some_and(|tools| {
+                tools
+                    .iter()
+                    .any(|tool| !matches!(tool, Tool::Read | Tool::Internet))
+            }) {
+                found.add(at, Reason::ProofTools, None);
+            }
+        }
+        Prover::Person => {
+            if proof
+                .person
+                .as_ref()
+                .is_some_and(|person| !good_ids(person))
+            {
+                found.add(at, Reason::ProofPerson, None);
             }
         }
     }
@@ -627,6 +645,7 @@ fn references(plan: &Plan, found: &mut Found) {
             Some(step.what.as_str()),
             step.run.as_deref(),
             step.agent.as_deref(),
+            step.asked.as_deref(),
         ];
         work.extend(ids_of(step.person.as_ref()));
         let mut proofs = Vec::new();

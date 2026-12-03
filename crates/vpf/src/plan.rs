@@ -167,6 +167,9 @@ pub struct Step {
     /// The other plan that runs as this step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
+    /// What a plan's step asks the plan it names: its `{{asked}}`. The step's `do` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<String>,
 }
 
 impl Step {
@@ -237,6 +240,7 @@ pub enum Tool {
 /// One proof or a list, as the file wrote it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[allow(clippy::large_enum_variant)] // Mirrors the file as written; a plan holds at most 200 steps.
 pub enum Proofs {
     /// One proof.
     One(Proof),
@@ -264,6 +268,9 @@ pub struct Proof {
     /// The model the judging agent uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The only kinds of tools the judging agent may use, of `read` and `internet`. `read` alone when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<Tool>>,
     /// What the person is asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,

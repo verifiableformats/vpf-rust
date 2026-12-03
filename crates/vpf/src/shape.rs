@@ -6,7 +6,7 @@ const BY: [&str; 4] = ["agent", "algorithm", "person", "plan"];
 const PROVER: [&str; 3] = ["algorithm", "agent", "person"];
 const TOOLS: [&str; 5] = ["read", "write", "commands", "internet", "screen"];
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const STEP_FIELDS: [&str; 17] = [
+const STEP_FIELDS: [&str; 18] = [
     "id",
     "do",
     "by",
@@ -24,9 +24,10 @@ const STEP_FIELDS: [&str; 17] = [
     "tools",
     "person",
     "plan",
+    "asked",
 ];
-const PROOF_FIELDS: [&str; 9] = [
-    "by", "run", "needs", "check", "agent", "model", "ask", "person", "back_to",
+const PROOF_FIELDS: [&str; 10] = [
+    "by", "run", "needs", "check", "agent", "model", "tools", "ask", "person", "back_to",
 ];
 
 type Test = fn(&Value) -> bool;
@@ -195,6 +196,7 @@ impl Shape<'_> {
             "agent",
             "model",
             "plan",
+            "asked",
             "deadline",
             "not_before",
             "for_each",
@@ -242,6 +244,15 @@ impl Shape<'_> {
         }
         self.may(proof, "person", is_ids, at);
         self.may(proof, "back_to", is_texts, at);
+        self.may(
+            proof,
+            "tools",
+            |v| {
+                v.as_array()
+                    .is_some_and(|t| t.iter().all(|t| one_of(t, &TOOLS)))
+            },
+            at,
+        );
         match proof.get("needs") {
             None => {}
             Some(Value::Array(needs)) => {
