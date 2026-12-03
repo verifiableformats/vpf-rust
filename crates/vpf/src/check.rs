@@ -263,6 +263,36 @@ pub(crate) fn is_deadline(text: &str) -> bool {
     is_duration(text) || is_date_time(text)
 }
 
+/// The moment a date and time names, in seconds since 1970 in UTC, or nothing for another text.
+fn instant(text: &str) -> Option<i64> {
+    if !is_date_time(text) {
+        return None;
+    }
+    let number = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
+    let (hour, minute) = (number(11, 13)?, number(14, 16)?);
+    let second = if text.as_bytes().get(16) == Some(&b':') {
+        number(17, 19)?
+    } else {
+        0
+    };
+    let offset = if text.ends_with('Z') {
+        0
+    } else {
+        let at = text.len() - 6;
+        let sign = if text.as_bytes()[at] == b'-' { -1 } else { 1 };
+        sign * (number(at + 1, at + 3)? * 3600 + number(at + 4, at + 6)? * 60)
+    };
+    // Days from 1970-01-01 to this date, in the proleptic Gregorian calendar.
+    let shifted = if month <= 2 { year - 1 } else { year };
+    let era = shifted.div_euclid(400);
+    let of_era = shifted - era * 400;
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    let days = era * 146_097 + of_era_days - 719_468;
+    Some(days * 86_400 + hour * 3600 + minute * 60 + second - offset)
+}
+
 /// For each step, the places of the steps it waits for: those its `after` names, or the step
 /// written before it, and every step those wait for in turn. A name that is not an earlier step
 /// is left out.
@@ -394,6 +424,14 @@ fn order_problems(plan: &Plan, n: usize, waited: &BTreeSet<usize>, name: &str, f
         .is_some_and(|deadline| !is_deadline(deadline))
     {
         found.add(at, Reason::StepDeadline, None);
+    }
+    if let Some(soonest) = step.not_before.as_deref() {
+        let late = instant(soonest)
+            .zip(step.deadline.as_deref().and_then(instant))
+            .is_some_and(|(soonest, deadline)| soonest >= deadline);
+        if !is_deadline(soonest) || late {
+            found.add(at, Reason::StepNotBefore, None);
+        }
     }
     if let Some(choices) = &step.choices {
         let distinct: BTreeSet<&String> = choices.iter().collect();
@@ -641,7 +679,18 @@ fn references(plan: &Plan, found: &mut Found) {
 
 #[cfg(test)]
 mod tests {
-    use super::{inside, is_deadline, names, valid_time};
+    use super::{inside, instant, is_deadline, names, valid_time};
+
+    #[test]
+    fn dates_are_compared_as_moments_whatever_their_offset() {
+        assert_eq!(instant("1970-01-01T00:00Z"), Some(0));
+        assert_eq!(
+            instant("2027-03-10T00:00-03:00"),
+            instant("2027-03-10T03:00:00Z")
+        );
+        assert!(instant("2024-02-29T23:59:59+01:00") < instant("2024-03-01T00:00Z"));
+        assert_eq!(instant("P7D"), None);
+    }
 
     #[test]
     fn deadlines_are_dates_with_offsets_or_durations_above_zero() {

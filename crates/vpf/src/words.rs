@@ -77,6 +77,30 @@ fn joined<S: AsRef<str>>(words: &[S], last_with: &str) -> String {
 
 /// A deadline, in words: "within 7 days", or "by 2027-01-15 18:00 (-03:00)".
 pub fn deadline_words(text: &str) -> String {
+    let before = if text.starts_with('P') {
+        "within"
+    } else {
+        "by"
+    };
+    format!("{before} {}", time_words(text))
+}
+
+/// The soonest a step may start, in words: "Not before 7 days after slab.", or
+/// "Not before 2027-03-10 08:00 (-03:00).". `waits` are the steps it waits for first, as written.
+fn not_before_words<S: AsRef<str>>(text: &str, waits: &[S]) -> String {
+    if !text.starts_with('P') {
+        return format!("Not before {}.", time_words(text));
+    }
+    let from = if waits.is_empty() {
+        "the run starts".to_owned()
+    } else {
+        listed(waits)
+    };
+    format!("Not before {} after {from}.", time_words(text))
+}
+
+/// A duration in words, "7 days", or a date and time, "2027-01-15 18:00 (-03:00)".
+fn time_words(text: &str) -> String {
     if let Some(duration) = text.strip_prefix('P') {
         let mut parts = Vec::new();
         let mut digits = String::new();
@@ -94,7 +118,7 @@ pub fn deadline_words(text: &str) -> String {
                 }
             }
         }
-        return format!("within {}", listed(&parts));
+        return listed(&parts);
     }
     let (date, time) = text.split_once('T').unwrap_or((text, ""));
     let zone = if time.ends_with('Z') {
@@ -102,11 +126,11 @@ pub fn deadline_words(text: &str) -> String {
     } else {
         time.get(time.len().saturating_sub(6)..).unwrap_or_default()
     };
-    format!("by {date} {} ({zone})", time.get(..5).unwrap_or(time))
+    format!("{date} {} ({zone})", time.get(..5).unwrap_or(time))
 }
 
 /// When a step starts and whether it runs, in words.
-fn when_words(step: &Step) -> Vec<String> {
+fn when_words(step: &Step, waits: &[String]) -> Vec<String> {
     let mut said = Vec::new();
     if let Some(after) = &step.after {
         said.push(if after.is_empty() {
@@ -126,6 +150,9 @@ fn when_words(step: &Step) -> Vec<String> {
         said.push(format!(
             "Once for each item of {items}, all at the same time."
         ));
+    }
+    if let Some(soonest) = step.not_before.as_deref().filter(|d| !d.trim().is_empty()) {
+        said.push(not_before_words(soonest, waits));
     }
     if let Some(deadline) = step.deadline.as_deref().filter(|d| !d.trim().is_empty()) {
         said.push(format!("It must be done {}.", deadline_words(deadline)));
@@ -236,7 +263,13 @@ pub fn words(plan: &Plan) -> Vec<StepWords> {
                 id: step.id.clone(),
                 what: step.what.clone(),
                 choices: step.choices.clone().unwrap_or_default(),
-                when: when_words(step),
+                when: when_words(
+                    step,
+                    step.after.as_deref().unwrap_or(match n.checked_sub(1) {
+                        Some(before) => std::slice::from_ref(&plan.steps[before].id),
+                        None => &[],
+                    }),
+                ),
                 who,
                 proofs,
             }

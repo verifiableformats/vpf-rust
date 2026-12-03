@@ -6,9 +6,24 @@ const BY: [&str; 4] = ["agent", "algorithm", "person", "plan"];
 const PROVER: [&str; 3] = ["algorithm", "agent", "person"];
 const TOOLS: [&str; 5] = ["read", "write", "commands", "internet", "screen"];
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const STEP_FIELDS: [&str; 16] = [
-    "id", "do", "by", "proof", "after", "deadline", "choices", "when", "for_each", "run",
-    "on_fail", "agent", "model", "tools", "person", "plan",
+const STEP_FIELDS: [&str; 17] = [
+    "id",
+    "do",
+    "by",
+    "proof",
+    "after",
+    "deadline",
+    "not_before",
+    "choices",
+    "when",
+    "for_each",
+    "run",
+    "on_fail",
+    "agent",
+    "model",
+    "tools",
+    "person",
+    "plan",
 ];
 const PROOF_FIELDS: [&str; 9] = [
     "by", "run", "needs", "check", "agent", "model", "ask", "person", "back_to",
@@ -175,7 +190,15 @@ impl Shape<'_> {
         self.need(step, "id", is_text, at);
         self.need(step, "do", is_text, at);
         self.need(step, "by", |v| one_of(v, &BY), at);
-        for key in ["run", "agent", "model", "plan", "deadline", "for_each"] {
+        for key in [
+            "run",
+            "agent",
+            "model",
+            "plan",
+            "deadline",
+            "not_before",
+            "for_each",
+        ] {
             self.may(step, key, is_text, at);
         }
         for key in ["after", "choices"] {

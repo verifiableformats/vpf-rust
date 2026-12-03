@@ -133,6 +133,10 @@ pub struct Step {
     /// When it must be done: a date and time with its offset, or a duration from its start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deadline: Option<String>,
+    /// The soonest it may start: a date and time with its offset, or a wait after the steps it
+    /// waits for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_before: Option<String>,
     /// The answers it may give, one of which it gives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<String>>,

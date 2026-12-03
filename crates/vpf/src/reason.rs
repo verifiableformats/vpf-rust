@@ -27,6 +27,7 @@ pub enum Reason {
     StepPerson,
     StepAfter,
     StepDeadline,
+    StepNotBefore,
     StepChoices,
     StepWhen,
     StepForEach,
@@ -50,7 +51,7 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, in the order of the specification's table.
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 42] = [
         Self::FileInvalid,
         Self::PlanWish,
         Self::PlanSteps,
@@ -73,6 +74,7 @@ impl Reason {
         Self::StepPerson,
         Self::StepAfter,
         Self::StepDeadline,
+        Self::StepNotBefore,
         Self::StepChoices,
         Self::StepWhen,
         Self::StepForEach,
@@ -119,6 +121,7 @@ impl Reason {
             Self::StepPerson => "step.person",
             Self::StepAfter => "step.after",
             Self::StepDeadline => "step.deadline",
+            Self::StepNotBefore => "step.not_before",
             Self::StepChoices => "step.choices",
             Self::StepWhen => "step.when",
             Self::StepForEach => "step.for_each",
@@ -175,6 +178,9 @@ impl Reason {
             }
             Self::StepDeadline => {
                 "A deadline is neither a date and time with its offset nor a duration above zero."
+            }
+            Self::StepNotBefore => {
+                "When a step may start is neither a date and time with its offset nor a duration above zero, or is a date not before its deadline."
             }
             Self::StepChoices => "A step has fewer than 2 choices, a blank one, or one twice.",
             Self::StepWhen => {
