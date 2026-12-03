@@ -355,6 +355,30 @@ Step 3 · interviews
     }
 
     #[test]
+    fn a_step_that_waits_says_from_when() {
+        let text = r#"{
+          "$schema": "vpf/1.1",
+          "wish": "A wall",
+          "steps": [
+            { "id": "slab", "do": "Pour the slab.", "by": "person" },
+            { "id": "walls", "do": "Raise the walls.", "by": "person", "not_before": "P7D", "deadline": "P15D" },
+            { "id": "roof", "do": "Put on the roof.", "by": "person", "after": [], "not_before": "PT2H" },
+            { "id": "paint", "do": "Paint.", "by": "person", "not_before": "2027-04-01T07:00-03:00" }
+          ]
+        }"#;
+        let report = crate::check(text);
+        assert!(report.problems.is_empty(), "{:?}", report.problems);
+        let shown = words_text(&report.plan.expect("a plan"));
+        for line in [
+            "  When:           Not before 7 days after slab.\n                  It must be done within 15 days.\n",
+            "  When:           At the start of the run, beside the other steps.\n                  Not before 2 hours after the run starts.\n",
+            "  When:           Not before 2027-04-01 07:00 (-03:00).\n",
+        ] {
+            assert!(shown.contains(line), "{line}\n{shown}");
+        }
+    }
+
+    #[test]
     fn a_proof_that_sends_work_back_says_where() {
         let text = r#"{
           "$schema": "vpf/1.1",
