@@ -437,4 +437,27 @@ Step 3 · interviews
 "
         ));
     }
+
+    #[test]
+    fn what_a_plan_is_asked_and_a_judge_that_reads_the_web_are_said() {
+        let text = r#"{
+          "$schema": "vpf/1.1",
+          "wish": "A new colleague with accounts",
+          "steps": [
+            { "id": "pick", "do": "Name the one to hire.", "by": "person" },
+            { "id": "accounts", "do": "Open the accounts of {{pick}}.", "by": "plan", "plan": "onboarding", "asked": "{{pick}}" },
+            { "id": "brief", "do": "Write brief.md.", "by": "agent",
+              "proof": { "by": "agent", "check": "Its sources say it.", "tools": ["read", "internet"] } }
+          ]
+        }"#;
+        let report = crate::check(text);
+        assert!(report.problems.is_empty(), "{:?}", report.problems);
+        let shown = words_text(&report.plan.expect("a plan"));
+        for line in [
+            "  Who does it:    Another plan: `onboarding`, asked “{{pick}}”\n",
+            "  What proves it: Another agent, which may read the web, must find this true: “Its sources say it.”\n",
+        ] {
+            assert!(shown.contains(line), "{line}\n{shown}");
+        }
+    }
 }
