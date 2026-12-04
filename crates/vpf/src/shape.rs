@@ -170,9 +170,11 @@ impl Shape<'_> {
         let Some(start) = start.as_object() else {
             return;
         };
-        let mut allowed = vec!["on"];
+        let mut allowed = vec!["on", "from", "until"];
         allowed.extend(fields.iter().map(|(key, _, _)| *key));
         self.only(start, &allowed, "start.");
+        self.may(start, "from", is_text, "start.");
+        self.may(start, "until", is_text, "start.");
         for (key, test, needed) in fields {
             if *needed {
                 self.need(start, key, *test, "start.");

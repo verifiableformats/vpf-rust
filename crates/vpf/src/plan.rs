@@ -17,7 +17,7 @@ pub struct Plan {
     pub wish: String,
     /// When a run starts. When someone asks for it when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start: Option<Start>,
+    pub start: Option<Starts>,
     /// How far one run may go.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<Limits>,
@@ -38,7 +38,19 @@ impl Plan {
 
     /// When a run starts, with the default filled in.
     pub fn start(&self) -> Start {
-        self.start.clone().unwrap_or(Start::Asked)
+        self.start
+            .as_ref()
+            .map_or(Start::Asked, |starts| starts.on.clone())
+    }
+
+    /// The date and time before which no run starts, when the start names one.
+    pub fn runs_from(&self) -> Option<&str> {
+        self.start.as_ref()?.from.as_deref()
+    }
+
+    /// The date and time after which no run starts, when the start names one.
+    pub fn runs_until(&self) -> Option<&str> {
+        self.start.as_ref()?.until.as_deref()
     }
 
     /// How far one run may go, with the defaults filled in.
@@ -47,6 +59,30 @@ impl Plan {
         Limits {
             repeats: Some(limits.repeats.unwrap_or(3)),
             ..limits
+        }
+    }
+}
+
+/// The `start` of a plan: its kind, and the dates between which runs start.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Starts {
+    /// When a run starts.
+    #[serde(flatten)]
+    pub on: Start,
+    /// No run starts before this date and time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// No run starts after this date and time; a run already going goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+}
+
+impl From<Start> for Starts {
+    fn from(on: Start) -> Self {
+        Self {
+            on,
+            from: None,
+            until: None,
         }
     }
 }

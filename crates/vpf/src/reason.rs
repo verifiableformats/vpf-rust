@@ -13,6 +13,8 @@ pub enum Reason {
     StartTime,
     StartMinutes,
     StartPaths,
+    StartFrom,
+    StartUntil,
     LimitsRepeats,
     LimitsDeadline,
     LimitsCost,
@@ -52,7 +54,7 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, in the order of the specification's table.
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 45] = [
         Self::FileInvalid,
         Self::PlanWish,
         Self::PlanSteps,
@@ -61,6 +63,8 @@ impl Reason {
         Self::StartTime,
         Self::StartMinutes,
         Self::StartPaths,
+        Self::StartFrom,
+        Self::StartUntil,
         Self::LimitsRepeats,
         Self::LimitsDeadline,
         Self::LimitsCost,
@@ -109,6 +113,8 @@ impl Reason {
             Self::StartTime => "start.time",
             Self::StartMinutes => "start.minutes",
             Self::StartPaths => "start.paths",
+            Self::StartFrom => "start.from",
+            Self::StartUntil => "start.until",
             Self::LimitsRepeats => "limits.repeats",
             Self::LimitsDeadline => "limits.deadline",
             Self::LimitsCost => "limits.cost",
@@ -158,6 +164,10 @@ impl Reason {
             Self::StartTime => "A schedule's time is not HH:MM from 00:00 to 23:59.",
             Self::StartMinutes => "A run every so many minutes is set to 0.",
             Self::StartPaths => "A start on files names no path.",
+            Self::StartFrom => "When runs may start from is not a date and time with its offset.",
+            Self::StartUntil => {
+                "When runs may start until is not a date and time with its offset, or is not after from."
+            }
             Self::LimitsRepeats => "Repeats are not 1 to 100.",
             Self::LimitsDeadline => {
                 "The deadline of a run is neither a date and time with its offset nor a duration above zero."

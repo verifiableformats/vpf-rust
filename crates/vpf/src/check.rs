@@ -361,6 +361,16 @@ fn own(plan: &Plan, found: &mut Found) {
         }
         _ => {}
     }
+    let from = plan.runs_from();
+    if from.is_some_and(|from| !is_date_time(from)) {
+        found.plan(Reason::StartFrom);
+    }
+    if let Some(until) = plan.runs_until() {
+        let before = from.and_then(instant).zip(instant(until));
+        if !is_date_time(until) || before.is_some_and(|(from, until)| until <= from) {
+            found.plan(Reason::StartUntil);
+        }
+    }
     if let Some(limits) = &plan.limits {
         if limits
             .repeats
