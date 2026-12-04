@@ -101,3 +101,19 @@ fn a_missing_file_is_told() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("no-such-plan.vpf.json"));
 }
+
+#[test]
+fn check_says_its_version_when_it_does_not_know_a_field() {
+    let output = vpf(&[
+        "check",
+        "conformance/plans/file-unknown-step-field.vpf.json",
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    let hint = format!(
+        "  This is vpf {}, and VPF 1.1 is still a draft: a newer vpf may know a field this one does not.\n",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(stdout(&output).ends_with(&hint), "{}", stdout(&output));
+    let other = vpf(&["check", "conformance/plans/several-problems.vpf.json"]);
+    assert!(!stdout(&other).contains(&hint));
+}
