@@ -6,7 +6,7 @@ const BY: [&str; 4] = ["agent", "algorithm", "person", "plan"];
 const PROVER: [&str; 3] = ["algorithm", "agent", "person"];
 const TOOLS: [&str; 5] = ["read", "write", "commands", "internet", "screen"];
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const STEP_FIELDS: [&str; 18] = [
+const STEP_FIELDS: [&str; 19] = [
     "id",
     "do",
     "by",
@@ -17,6 +17,7 @@ const STEP_FIELDS: [&str; 18] = [
     "choices",
     "when",
     "for_each",
+    "one_by_one",
     "run",
     "on_fail",
     "agent",
@@ -198,13 +199,14 @@ impl Shape<'_> {
             "agent",
             "model",
             "plan",
-            "asked",
             "deadline",
             "not_before",
             "for_each",
         ] {
             self.may(step, key, is_text, at);
         }
+        self.may(step, "asked", |v| is_text(v) || is_answers(v), at);
+        self.may(step, "one_by_one", Value::is_boolean, at);
         for key in ["after", "choices"] {
             self.may(step, key, is_texts, at);
         }

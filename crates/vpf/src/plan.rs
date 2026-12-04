@@ -182,6 +182,9 @@ pub struct Step {
     /// The earlier step for each item of whose answer it is done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_each: Option<String>,
+    /// With `for_each`, `true` does the items one after the other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one_by_one: Option<bool>,
     /// The command an algorithm runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -205,10 +208,45 @@ pub struct Step {
     pub plan: Option<String>,
     /// What a plan's step asks the plan it names: its `{{asked}}`. The step's `do` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub asked: Option<String>,
+    pub asked: Option<Asked>,
+}
+
+/// What a plan's step asks the plan it names: one text, or named texts that plan reads as `{{asked.name}}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Asked {
+    /// One text, read as `{{asked}}`.
+    Text(String),
+    /// Named texts, read as `{{asked.name}}`; `{{asked}}` is them all as a JSON object.
+    Fields(BTreeMap<String, String>),
+}
+
+impl Asked {
+    /// Its texts, the text alone or each named text in the order of the names.
+    pub fn texts(&self) -> Vec<&str> {
+        match self {
+            Self::Text(text) => vec![text.as_str()],
+            Self::Fields(fields) => fields.values().map(String::as_str).collect(),
+        }
+    }
+
+    /// Whether it says nothing: a blank text, no named text, or a blank name.
+    pub fn is_blank(&self) -> bool {
+        match self {
+            Self::Text(text) => text.trim().is_empty(),
+            Self::Fields(fields) => {
+                fields.is_empty() || fields.keys().any(|name| name.trim().is_empty())
+            }
+        }
+    }
 }
 
 impl Step {
+    /// Whether its items are done one after the other.
+    pub fn one_by_one(&self) -> bool {
+        self.one_by_one == Some(true)
+    }
+
     /// The step's proofs, in order.
     pub fn proofs(&self) -> &[Proof] {
         match &self.proof {

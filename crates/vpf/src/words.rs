@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use crate::plan::{By, OnFail, Plan, Proof, Prover, Step, Tool};
+use crate::plan::{Asked, By, OnFail, Plan, Proof, Prover, Step, Tool};
 
 /// One step, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,9 +147,12 @@ fn when_words(step: &Step, waits: &[String]) -> Vec<String> {
         .as_deref()
         .filter(|items| !items.trim().is_empty())
     {
-        said.push(format!(
-            "Once for each item of {items}, all at the same time."
-        ));
+        let together = if step.one_by_one() {
+            "one after the other"
+        } else {
+            "all at the same time"
+        };
+        said.push(format!("Once for each item of {items}, {together}."));
     }
     if let Some(soonest) = step.not_before.as_deref().filter(|d| !d.trim().is_empty()) {
         said.push(not_before_words(soonest, waits));
@@ -227,12 +230,19 @@ pub fn words(plan: &Plan) -> Vec<StepWords> {
                     }
                 },
                 By::Plan => {
-                    let asked = step
-                        .asked
-                        .as_deref()
-                        .filter(|asked| !asked.trim().is_empty())
-                        .map(|asked| format!(", asked “{asked}”"))
-                        .unwrap_or_default();
+                    let asked = match &step.asked {
+                        Some(Asked::Text(text)) if !text.trim().is_empty() => {
+                            format!(", asked “{text}”")
+                        }
+                        Some(Asked::Fields(fields)) => {
+                            let said: Vec<String> = fields
+                                .iter()
+                                .map(|(name, text)| format!("{name}: {text}"))
+                                .collect();
+                            format!(", asked “{}”", said.join(", "))
+                        }
+                        _ => String::new(),
+                    };
                     format!(
                         "Another plan: `{}`{asked}",
                         step.plan.as_deref().unwrap_or_default()

@@ -33,6 +33,7 @@ pub enum Reason {
     StepChoices,
     StepWhen,
     StepForEach,
+    StepOneByOne,
     ProofMissing,
     ProofCount,
     ProofAlgorithm,
@@ -54,7 +55,7 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, in the order of the specification's table.
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 46] = [
         Self::FileInvalid,
         Self::PlanWish,
         Self::PlanSteps,
@@ -83,6 +84,7 @@ impl Reason {
         Self::StepChoices,
         Self::StepWhen,
         Self::StepForEach,
+        Self::StepOneByOne,
         Self::ProofMissing,
         Self::ProofCount,
         Self::ProofAlgorithm,
@@ -133,6 +135,7 @@ impl Reason {
             Self::StepChoices => "step.choices",
             Self::StepWhen => "step.when",
             Self::StepForEach => "step.for_each",
+            Self::StepOneByOne => "step.one_by_one",
             Self::ProofMissing => "proof.missing",
             Self::ProofCount => "proof.count",
             Self::ProofAlgorithm => "proof.algorithm",
@@ -179,7 +182,7 @@ impl Reason {
             Self::StepDo => "A step does not say what to do.",
             Self::StepRun => "An algorithm has no command, or a step done by someone else has one.",
             Self::StepPlan => {
-                "A step done by a plan names none or asks it a blank text, or a step done by someone else names one or says what it asks one."
+                "A step done by a plan names none or asks it a blank text or an empty object, or a step done by someone else names one or says what it asks one."
             }
             Self::StepAgent => "A step no agent does chooses an agent, a model or tools.",
             Self::StepOnFail => "A step that is not an algorithm has someone behind it.",
@@ -200,6 +203,7 @@ impl Reason {
                 "A step is not for one answer of a step it waits for and that has that choice."
             }
             Self::StepForEach => "A step is done for each item of a step it does not wait for.",
+            Self::StepOneByOne => "A step does its items one by one but is not done for each item.",
             Self::ProofMissing => "A step an agent does has no proof.",
             Self::ProofCount => "A step has more than 8 proofs.",
             Self::ProofAlgorithm => {

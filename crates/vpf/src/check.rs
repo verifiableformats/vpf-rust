@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::plan::{By, Ids, Need, Plan, Proof, Prover, Start, Step, Tool};
+use crate::plan::{Asked, By, Ids, Need, Plan, Proof, Prover, Start, Step, Tool};
 use crate::reason::Reason;
 use crate::shape::shape;
 
@@ -480,6 +480,9 @@ fn order_problems(plan: &Plan, n: usize, waited: &BTreeSet<usize>, name: &str, f
             found.add(at, Reason::ProofBackTo, None);
         }
     }
+    if step.one_by_one.is_some() && step.for_each.is_none() {
+        found.add(at, Reason::StepOneByOne, None);
+    }
     if let Some(for_each) = &step.for_each {
         if !place(for_each).is_some_and(|items| waited.contains(&items)) {
             found.add(at, Reason::StepForEach, None);
@@ -500,11 +503,7 @@ fn step_problems(step: &Step, name: &str, found: &mut Found) {
         found.add(at, Reason::StepRun, None);
     }
     if if step.by == By::Plan {
-        blank(step.plan.as_deref())
-            || step
-                .asked
-                .as_deref()
-                .is_some_and(|asked| blank(Some(asked)))
+        blank(step.plan.as_deref()) || step.asked.as_ref().is_some_and(Asked::is_blank)
     } else {
         step.plan.is_some() || step.asked.is_some()
     } {
@@ -655,8 +654,8 @@ fn references(plan: &Plan, found: &mut Found) {
             Some(step.what.as_str()),
             step.run.as_deref(),
             step.agent.as_deref(),
-            step.asked.as_deref(),
         ];
+        work.extend(step.asked.iter().flat_map(Asked::texts).map(Some));
         work.extend(ids_of(step.person.as_ref()));
         let mut proofs = Vec::new();
         for proof in step.proofs() {
