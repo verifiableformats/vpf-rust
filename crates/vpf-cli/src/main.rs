@@ -46,6 +46,18 @@ fn print_problems(file: &Path, report: &vpf::Report) {
     for problem in &report.problems {
         println!("  {problem}");
     }
+    let unknown = report.problems.iter().any(|problem| {
+        problem
+            .detail
+            .as_deref()
+            .is_some_and(|detail| detail.contains("is not a field of VPF 1.1"))
+    });
+    if unknown {
+        println!(
+            "  This is vpf {}, and VPF 1.1 is still a draft: a newer vpf may know a field this one does not.",
+            env!("CARGO_PKG_VERSION")
+        );
+    }
 }
 
 fn check(files: &[PathBuf], json: bool) -> ExitCode {
