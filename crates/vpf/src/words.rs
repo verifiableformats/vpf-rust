@@ -237,7 +237,10 @@ pub fn words(plan: &Plan) -> Vec<StepWords> {
                         Some(Asked::Fields(fields)) => {
                             let said: Vec<String> = fields
                                 .iter()
-                                .map(|(name, text)| format!("{name}: {text}"))
+                                .map(|(name, value)| match value {
+                                    serde_json::Value::String(text) => format!("{name}: {text}"),
+                                    other => format!("{name}: {other}"),
+                                })
                                 .collect();
                             format!(", asked “{}”", said.join(", "))
                         }

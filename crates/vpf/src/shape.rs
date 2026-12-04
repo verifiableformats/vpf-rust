@@ -205,7 +205,7 @@ impl Shape<'_> {
         ] {
             self.may(step, key, is_text, at);
         }
-        self.may(step, "asked", |v| is_text(v) || is_answers(v), at);
+        self.may(step, "asked", |v| is_text(v) || v.is_object(), at);
         self.may(step, "one_by_one", Value::is_boolean, at);
         for key in ["after", "choices"] {
             self.may(step, key, is_texts, at);

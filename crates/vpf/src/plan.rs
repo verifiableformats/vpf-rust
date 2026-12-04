@@ -211,22 +211,45 @@ pub struct Step {
     pub asked: Option<Asked>,
 }
 
-/// What a plan's step asks the plan it names: one text, or named texts that plan reads as `{{asked.name}}`.
+/// What a plan's step asks the plan it names: one text, or named values that plan reads as `{{asked.name}}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Asked {
     /// One text, read as `{{asked}}`.
     Text(String),
-    /// Named texts, read as `{{asked.name}}`; `{{asked}}` is them all as a JSON object.
-    Fields(BTreeMap<String, String>),
+    /// Named values of any JSON kind, read as `{{asked.name}}`; `{{asked}}` is them all as a JSON object.
+    Fields(BTreeMap<String, serde_json::Value>),
 }
 
 impl Asked {
-    /// Its texts, the text alone or each named text in the order of the names.
+    /// Its texts, where references may stand: the text alone, or every text inside the named values, however
+    /// deep, in the order of the names.
     pub fn texts(&self) -> Vec<&str> {
+        fn inside<'a>(value: &'a serde_json::Value, texts: &mut Vec<&'a str>) {
+            match value {
+                serde_json::Value::String(text) => texts.push(text),
+                serde_json::Value::Array(items) => {
+                    for item in items {
+                        inside(item, texts);
+                    }
+                }
+                serde_json::Value::Object(fields) => {
+                    for item in fields.values() {
+                        inside(item, texts);
+                    }
+                }
+                _ => {}
+            }
+        }
         match self {
             Self::Text(text) => vec![text.as_str()],
-            Self::Fields(fields) => fields.values().map(String::as_str).collect(),
+            Self::Fields(fields) => {
+                let mut texts = Vec::new();
+                for value in fields.values() {
+                    inside(value, &mut texts);
+                }
+                texts
+            }
         }
     }
 
