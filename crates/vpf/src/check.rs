@@ -1,6 +1,6 @@
 //! The problems of a plan, as section 6 of the specification lists them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::plan::{Asked, By, Ids, Need, Plan, Proof, Prover, Start, Step, Tool};
 use crate::reason::Reason;
@@ -452,19 +452,29 @@ fn order_problems(plan: &Plan, n: usize, waited: &BTreeSet<usize>, name: &str, f
             found.add(at, Reason::StepChoices, None);
         }
     }
-    if let Some(when) = &step.when {
-        let fits = when.len() == 1
+    // Whether `when` is one answer of a step this step waits for, or of this step for a proof, that has that choice.
+    let for_one_answer = |when: &BTreeMap<String, String>, own: bool| {
+        when.len() == 1
             && when.iter().all(|(id, answer)| {
                 place(id).is_some_and(|asked| {
-                    waited.contains(&asked)
+                    (waited.contains(&asked) || own && asked == n)
                         && plan.steps[asked]
                             .choices
                             .as_ref()
                             .is_some_and(|choices| choices.contains(answer))
                 })
-            });
-        if !fits {
-            found.add(at, Reason::StepWhen, None);
+            })
+    };
+    if step
+        .when
+        .as_ref()
+        .is_some_and(|when| !for_one_answer(when, false))
+    {
+        found.add(at, Reason::StepWhen, None);
+    }
+    for when in step.proofs().iter().filter_map(|proof| proof.when.as_ref()) {
+        if !for_one_answer(when, true) {
+            found.add(at, Reason::ProofWhen, None);
         }
     }
     for back in step
@@ -473,9 +483,11 @@ fn order_problems(plan: &Plan, n: usize, waited: &BTreeSet<usize>, name: &str, f
         .filter_map(|proof| proof.back_to.as_ref())
     {
         let distinct: BTreeSet<&String> = back.iter().collect();
-        let waits = back
-            .iter()
-            .all(|id| place(id).is_some_and(|earlier| waited.contains(&earlier)));
+        let waits = back.iter().all(|id| {
+            place(id).is_some_and(|earlier| {
+                waited.contains(&earlier) && !plan.steps[earlier].irreversible()
+            })
+        });
         if back.is_empty() || distinct.len() != back.len() || !waits || step.for_each.is_some() {
             found.add(at, Reason::ProofBackTo, None);
         }
@@ -525,7 +537,7 @@ fn step_problems(step: &Step, name: &str, found: &mut Found) {
         found.add(at, Reason::StepPerson, None);
     }
     let proofs = step.proofs();
-    if step.by == By::Agent && proofs.is_empty() {
+    if step.by == By::Agent && proofs.iter().all(|proof| proof.when.is_some()) {
         found.add(at, Reason::ProofMissing, None);
     }
     if proofs.len() > MOST_PROOFS {

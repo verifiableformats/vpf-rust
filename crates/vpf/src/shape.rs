@@ -6,7 +6,7 @@ const BY: [&str; 4] = ["agent", "algorithm", "person", "plan"];
 const PROVER: [&str; 3] = ["algorithm", "agent", "person"];
 const TOOLS: [&str; 5] = ["read", "write", "commands", "internet", "screen"];
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const STEP_FIELDS: [&str; 19] = [
+const STEP_FIELDS: [&str; 20] = [
     "id",
     "do",
     "by",
@@ -18,6 +18,7 @@ const STEP_FIELDS: [&str; 19] = [
     "when",
     "for_each",
     "one_by_one",
+    "irreversible",
     "run",
     "on_fail",
     "agent",
@@ -27,8 +28,8 @@ const STEP_FIELDS: [&str; 19] = [
     "plan",
     "asked",
 ];
-const PROOF_FIELDS: [&str; 10] = [
-    "by", "run", "needs", "check", "agent", "model", "tools", "ask", "person", "back_to",
+const PROOF_FIELDS: [&str; 11] = [
+    "by", "run", "needs", "check", "agent", "model", "tools", "ask", "person", "back_to", "when",
 ];
 
 type Test = fn(&Value) -> bool;
@@ -207,6 +208,7 @@ impl Shape<'_> {
         }
         self.may(step, "asked", |v| is_text(v) || v.is_object(), at);
         self.may(step, "one_by_one", Value::is_boolean, at);
+        self.may(step, "irreversible", Value::is_boolean, at);
         for key in ["after", "choices"] {
             self.may(step, key, is_texts, at);
         }
@@ -248,6 +250,7 @@ impl Shape<'_> {
         }
         self.may(proof, "person", is_ids, at);
         self.may(proof, "back_to", is_texts, at);
+        self.may(proof, "when", is_answers, at);
         self.may(
             proof,
             "tools",

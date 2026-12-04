@@ -160,6 +160,11 @@ fn when_words(step: &Step, waits: &[String]) -> Vec<String> {
     if let Some(deadline) = step.deadline.as_deref().filter(|d| !d.trim().is_empty()) {
         said.push(format!("It must be done {}.", deadline_words(deadline)));
     }
+    if step.irreversible() {
+        said.push(
+            "It cannot be undone: the person who asked approves before it starts.".to_owned(),
+        );
+    }
     said
 }
 
@@ -204,6 +209,32 @@ fn proof_words(proof: &Proof) -> ProofWords {
             }
         }
     }
+}
+
+/// The proofs of a step in words, each followed by the path it is asked on and where its refusal may send the work.
+fn proofs_words(step: &Step) -> Vec<ProofWords> {
+    let mut proofs: Vec<ProofWords> = Vec::new();
+    for proof in step.proofs() {
+        proofs.push(proof_words(proof));
+        for (id, answer) in proof.when.iter().flatten() {
+            proofs.push(ProofWords {
+                says: format!("Only when {id} answers “{answer}”."),
+                code: None,
+                quote: None,
+            });
+        }
+        if let Some(back) = proof.back_to.as_ref().filter(|back| !back.is_empty()) {
+            proofs.push(ProofWords {
+                says: format!(
+                    "If it refuses, the work may go back to {}.",
+                    joined(back, "or")
+                ),
+                code: None,
+                quote: None,
+            });
+        }
+    }
+    proofs
 }
 
 /// The steps of a plan, in words.
@@ -252,20 +283,7 @@ pub fn words(plan: &Plan) -> Vec<StepWords> {
                     )
                 }
             };
-            let mut proofs: Vec<ProofWords> = Vec::new();
-            for proof in step.proofs() {
-                proofs.push(proof_words(proof));
-                if let Some(back) = proof.back_to.as_ref().filter(|back| !back.is_empty()) {
-                    proofs.push(ProofWords {
-                        says: format!(
-                            "If it refuses, the work may go back to {}.",
-                            joined(back, "or")
-                        ),
-                        code: None,
-                        quote: None,
-                    });
-                }
-            }
+            let mut proofs = proofs_words(step);
             if proofs.is_empty() {
                 let none = match step.by {
                     By::Person => "Their word stands.",

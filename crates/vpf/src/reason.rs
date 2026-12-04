@@ -43,6 +43,7 @@ pub enum Reason {
     ProofTools,
     ProofPerson,
     ProofBackTo,
+    ProofWhen,
     NeedPath,
     NeedAtLeast,
     NeedFiles,
@@ -55,7 +56,7 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, in the order of the specification's table.
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 47] = [
         Self::FileInvalid,
         Self::PlanWish,
         Self::PlanSteps,
@@ -94,6 +95,7 @@ impl Reason {
         Self::ProofTools,
         Self::ProofPerson,
         Self::ProofBackTo,
+        Self::ProofWhen,
         Self::NeedPath,
         Self::NeedAtLeast,
         Self::NeedFiles,
@@ -145,6 +147,7 @@ impl Reason {
             Self::ProofTools => "proof.tools",
             Self::ProofPerson => "proof.person",
             Self::ProofBackTo => "proof.back_to",
+            Self::ProofWhen => "proof.when",
             Self::NeedPath => "need.path",
             Self::NeedAtLeast => "need.at_least",
             Self::NeedFiles => "need.files",
@@ -204,7 +207,9 @@ impl Reason {
             }
             Self::StepForEach => "A step is done for each item of a step it does not wait for.",
             Self::StepOneByOne => "A step does its items one by one but is not done for each item.",
-            Self::ProofMissing => "A step an agent does has no proof.",
+            Self::ProofMissing => {
+                "A step an agent does has no proof, or only proofs for one answer of a choice."
+            }
             Self::ProofCount => "A step has more than 8 proofs.",
             Self::ProofAlgorithm => {
                 "A proof by an algorithm has neither a command nor needs, or has both."
@@ -217,7 +222,10 @@ impl Reason {
             }
             Self::ProofPerson => "A proof by a person names a blank id, no id or an id twice.",
             Self::ProofBackTo => {
-                "A proof sends work back to no step, to a step twice, to a step its step does not wait for, or from a step done for each item."
+                "A proof sends work back to no step, to a step twice, to a step its step does not wait for or that cannot be undone, or from a step done for each item."
+            }
+            Self::ProofWhen => {
+                "A proof is not for one answer of its own step or one it waits for, that has that choice."
             }
             Self::NeedPath => "A need has no path, or its path is outside the folder.",
             Self::NeedAtLeast => "A need of files asks for at least 0.",

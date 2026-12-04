@@ -185,6 +185,9 @@ pub struct Step {
     /// With `for_each`, `true` does the items one after the other.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub one_by_one: Option<bool>,
+    /// `true` when its work cannot be undone: the person approves before it starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub irreversible: Option<bool>,
     /// The command an algorithm runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -268,6 +271,11 @@ impl Step {
     /// Whether its items are done one after the other.
     pub fn one_by_one(&self) -> bool {
         self.one_by_one == Some(true)
+    }
+
+    /// Whether its work cannot be undone.
+    pub fn irreversible(&self) -> bool {
+        self.irreversible == Some(true)
     }
 
     /// The step's proofs, in order.
@@ -377,6 +385,9 @@ pub struct Proof {
     /// Earlier steps a refusal may send the work back to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back_to: Option<Vec<String>>,
+    /// The one answer of its own step, or of a step its step waits for, it is asked for, as `{ "step": "answer" }`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<BTreeMap<String, String>>,
 }
 
 impl Proof {
