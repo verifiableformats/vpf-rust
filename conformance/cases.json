@@ -1506,18 +1506,22 @@
       ]
     },
     {
-      "plan": "file-plan-asked-object-number.vpf.json",
-      "note": "A field of what a plan's step asks is a number, not a text.",
-      "valid": false,
-      "reasons": [
-        "file.invalid"
-      ],
-      "schema": true
-    },
-    {
       "plan": "valid-reference-asked-field.vpf.json",
       "note": "A plan run by another names fields of what it was asked.",
       "valid": true
+    },
+    {
+      "plan": "valid-plan-asked-object-values.vpf.json",
+      "note": "A plan's step asks the plan numbers, a yes, lists, an object and nothing beside texts.",
+      "valid": true
+    },
+    {
+      "plan": "reference-asked-object-deep-unknown.vpf.json",
+      "note": "A text deep inside what a plan's step asks names a step that is not there.",
+      "valid": false,
+      "reasons": [
+        "reference.unknown"
+      ]
     }
   ]
 }

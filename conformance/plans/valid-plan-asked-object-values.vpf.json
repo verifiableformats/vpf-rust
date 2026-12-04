@@ -15,7 +15,18 @@
       "plan": "onboarding",
       "for_each": "people",
       "asked": {
-        "count": 2
+        "name": "{{item.name}}",
+        "laptops": 2,
+        "remote": true,
+        "teams": [
+          "{{item.team}}",
+          "all-staff"
+        ],
+        "desk": {
+          "floor": 3,
+          "near": "{{item.team}}"
+        },
+        "note": null
       }
     }
   ]
