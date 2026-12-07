@@ -55,7 +55,7 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-`conformance/` and `examples/` are copied from the [vpf](https://github.com/verifiableplanformat/vpf) repository;
+`conformance/` and `examples/` are copied from the [vpf](https://github.com/verifiableformats/vpf) repository;
 `conformance/SOURCE.md` names the commit. Run `scripts/sync-conformance.sh path/to/vpf` to copy them again.
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org) and are signed off under the
